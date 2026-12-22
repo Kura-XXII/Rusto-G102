@@ -1,31 +1,31 @@
-&lt;p align=&quot;center&quot;&gt;
-  &lt;strong&gt;by KuraXXI&lt;/strong&gt;
-&lt;/p&gt;
+<p align="center">
+  <strong>by KuraXXI</strong>
+</p>
 
-&lt;p align=&quot;center&quot;&gt;
-  &lt;img src=&quot;https://raw.githubusercontent.com/Kura-XXII/Rusto-G102/main/assets/rusto_g102_logo.png&quot; alt=&quot;Rusto G102&quot; width=&quot;116&quot; height=&quot;116&quot; /&gt;
-&lt;/p&gt;
+<p align="center">
+  <img src="https://raw.githubusercontent.com/Kura-XXII/Rusto-G102/main/assets/rusto_g102_logo.png" alt="Rusto G102" width="116" height="116" />
+</p>
 
-&lt;h1 align=&quot;center&quot;&gt;Rusto G102&lt;/h1&gt;
+<h1 align="center">Rusto G102</h1>
 
-&lt;p align=&quot;center&quot;&gt;
-  &lt;strong&gt;Logitech G102 LIGHTSYNC control; a lightweight, open-source alternative to G HUB, rebuilt in pure Rust.&lt;/strong&gt;&lt;br /&gt;
-  RGB lighting, DPI presets, polling rate, physical DPI button notifications, system tray, and auto-updates&lt;br /&gt;
+<p align="center">
+  <strong>Logitech G102 LIGHTSYNC control; a lightweight, open-source alternative to G HUB, rebuilt in pure Rust.</strong><br />
+  RGB lighting, DPI presets, polling rate, physical DPI button notifications, system tray, and auto-updates<br />
   in a fast native desktop app written entirely in Rust. Lightweight, offline-first, and yours.
-&lt;/p&gt;
+</p>
 
-&lt;p align=&quot;center&quot;&gt;
-  &lt;img src=&quot;https://img.shields.io/badge/100%25-Rust-orange?style=flat-square&amp;logo=rust&amp;logoColor=white&quot; alt=&quot;100% Rust&quot; /&gt;
-  &lt;img src=&quot;https://img.shields.io/badge/Windows%20%C2%B7%20Linux-native-0078D4?style=flat-square&quot; alt=&quot;Windows &amp; Linux native&quot; /&gt;
-  &lt;img src=&quot;https://img.shields.io/badge/license-MIT-555555?style=flat-square&quot; alt=&quot;MIT License&quot; /&gt;
-  &lt;img src=&quot;https://img.shields.io/badge/status-0.1.0--beta.1-E5A00D?style=flat-square&quot; alt=&quot;Status beta&quot; /&gt;
-&lt;/p&gt;
+<p align="center">
+  <img src="https://img.shields.io/badge/100%25-Rust-orange?style=flat-square&logo=rust&logoColor=white" alt="100% Rust" />
+  <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux-native-0078D4?style=flat-square" alt="Windows & Linux native" />
+  <img src="https://img.shields.io/badge/license-MIT-555555?style=flat-square" alt="MIT License" />
+  <img src="https://img.shields.io/badge/status-0.1.0--beta.1-E5A00D?style=flat-square" alt="Status beta" />
+</p>
 
-&lt;p align=&quot;center&quot;&gt;
-  &lt;a href=&quot;https://github.com/Kura-XXII/Rusto-G102/releases&quot;&gt;Releases&lt;/a&gt; ·
-  &lt;a href=&quot;https://github.com/Kura-XXII/Rusto-G102/issues&quot;&gt;Report a Bug&lt;/a&gt; ·
-  &lt;a href=&quot;https://github.com/Kura-XXII/Rusto-G102&quot;&gt;GitHub&lt;/a&gt;
-&lt;/p&gt;
+<p align="center">
+  <a href="https://github.com/Kura-XXII/Rusto-G102/releases">Releases</a> ·
+  <a href="https://github.com/Kura-XXII/Rusto-G102/issues">Report a Bug</a> ·
+  <a href="https://github.com/Kura-XXII/Rusto-G102">GitHub</a>
+</p>
 
 ---
 
@@ -61,10 +61,10 @@
 
 ## Build from Source
 
-Requires [Rust](https://www.google.com/search?q=https%3A%2F%2Frustup.rs%2F).
+Requires [Rust](https://rustup.rs/).
 
 ```bash
-git clone https://github.com/Kura-XXII/Rusto-G102.git
+git clone [https://github.com/Kura-XXII/Rusto-G102.git](https://github.com/Kura-XXII/Rusto-G102.git)
 cd Rusto-G102
 cargo run --release
 ```
