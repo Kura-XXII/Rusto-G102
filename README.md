@@ -1,74 +1,87 @@
-# Logitech Mouse Control (Pure Rust)
+&lt;p align=&quot;center&quot;&gt;
+  &lt;strong&gt;by KuraXXI&lt;/strong&gt;
+&lt;/p&gt;
 
-A lightweight, native Windows 10/11 gaming mouse controller written **100% in Rust** using `eframe`/`egui` and direct **HID++ 2.0** communication over `hidapi`.
+&lt;p align=&quot;center&quot;&gt;
+  &lt;img src=&quot;assets/rusto_g102_logo.png&quot; alt=&quot;Rusto G102&quot; width=&quot;116&quot; height=&quot;116&quot; /&gt;
+&lt;/p&gt;
 
-## Why this architecture?
-- **Pure Rust only**: UI, hardware protocol, background worker, tray icon, startup registry entry, Windows toast notifications, and G HUB conflict detection are all implemented in Rust via Cargo.
-- **No G HUB dependency**: Communicates directly with Logitech mice and LIGHTSPEED/Unifying receivers (USB VID `0x046D`) using documented HID++ 2.0 features.
-- **Honest hardware reporting**: The app queries each connected device's actual HID++ feature table (`0x0000` Root + `0x0001` FeatureSet) and only enables controls that the hardware genuinely reports. No simulated devices or fake RGB/DPI confirmations.
-- **Low overhead**: Optimized release profile (`opt-level = "s"`, `lto = true`, `strip = true`) with a sleeping background worker thread when minimized to the system tray.
+&lt;h1 align=&quot;center&quot;&gt;Rusto G102&lt;/h1&gt;
 
-## Build on Windows 10 / 11
+&lt;p align=&quot;center&quot;&gt;
+  &lt;strong&gt;Logitech G102 LIGHTSYNC control; a lightweight, open-source alternative to G HUB, rebuilt in pure Rust.&lt;/strong&gt;&lt;br /&gt;
+  RGB lighting, DPI presets, polling rate, physical DPI button notifications, and auto-updates&lt;br /&gt;
+  in a fast native desktop app written entirely in Rust. Lightweight, offline-first, and yours.
+&lt;/p&gt;
 
-### Prerequisites
-1. Install Rust via [rustup.rs](https://rustup.rs/) (MSVC toolchain recommended).
-2. Install Visual Studio Build Tools with the **Desktop development with C++** workload (required by `hidapi` / Windows SDK linking).
+&lt;p align=&quot;center&quot;&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/100%25-Rust-orange?style=flat-square&amp;logo=rust&amp;logoColor=white&quot; alt=&quot;100% Rust&quot; /&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/Windows%20%C2%B7%20Linux-native-0078D4?style=flat-square&quot; alt=&quot;Windows &amp; Linux native&quot; /&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/license-MIT-555555?style=flat-square&quot; alt=&quot;MIT License&quot; /&gt;
+  &lt;img src=&quot;https://img.shields.io/badge/status-0.1.0--beta.1-E5A00D?style=flat-square&quot; alt=&quot;Status beta&quot; /&gt;
+&lt;/p&gt;
 
-### Build & Run
-```powershell
-cargo build --release
-.\target\release\logitech_mouse_control.exe
-```
-
-To run the protocol and configuration unit tests:
-```powershell
-cargo test
-```
-
-## Supported HID++ 2.0 Features
-| Feature ID | Name | Usage in this app |
-|---|---|---|
-| `0x0000` | Root | Resolves 16-bit feature IDs to per-device runtime indices |
-| `0x0001` | FeatureSet | Enumerates all features supported by the connected mouse |
-| `0x0003` | DeviceInformation / FirmwareInfo | Reads firmware version, entity count, and model ID |
-| `0x0005` | DeviceName | Reads the exact hardware model name |
-| `0x1000` / `0x1004` | BatteryStatus / UnifiedBattery | Reads battery percentage when wireless |
-| `0x1B04` | SpecialKeysMSEButtons | Enumerates programmable controls on compatible mice |
-| `0x2201` | AdjustableDPI | Reads sensor DPI range/steps, reads & writes active DPI |
-| `0x8060` | AdjustableReportRate | Reads polling rate capability (read-only indicator) |
-| `0x8070` | ColorLEDEffects | Enumerates RGB zones & effects, applies Static/Breathing/Color Cycle/Off, clears zone effect on safe reset |
-| `0x8071` | RGBEffects | Modern cluster RGB engine (Static/Breathing/Color Cycle/Wave/Off) |
-| `0x8100` | OnboardProfiles | Detects onboard profile support (firmware is never flashed or overwritten) |
-| `0x8110` | MouseButtonSpy | Receives live button press bitmasks for DPI-switching assignments |
-
-## Technical Notes & Known Hardware Limitations
-- **Model-specific feature support**: Not every Logitech gaming mouse exposes every feature. For example:
-  - **G PRO X SUPERLIGHT / SUPERLIGHT 2**: No RGB LEDs (no `0x8070`/`0x8071`). The RGB page clearly informs you that lighting is unsupported instead of showing dead controls.
-  - **G305 / G304**: Wireless HERO sensor with `0x2201` DPI control, no RGB.
-  - **G502 HERO / G502 LIGHTSPEED / G203 / G102 / G403 / G703 / G903**: Full DPI + RGB zone support (`0x8070` or `0x8071` depending on generation).
-- **Button remapping without firmware flashing**:
-  - This app intercepts supported button events via `0x8110` (`MouseButtonSpy`) to trigger immediate DPI changes and notifications while running in the background.
-  - It **does not** flash or permanently overwrite onboard firmware/macros. Users who store onboard profiles via G HUB keep their firmware intact.
-- **Logitech G HUB Conflict Detection**:
-  - On Windows, the app checks running processes for `lghub.exe`, `lghub_system_tray.exe`, and `lghub_agent.exe`.
-  - It sends a polite `WM_CLOSE` message to G HUB windows rather than force-terminating processes or touching Logitech kernel drivers/services. If G HUB ignores the close request, the user receives a notification.
-- **Reset Settings**:
-  - Restores app preferences, custom DPI stages, button assignments, and RGB config to defaults, and sends safe documented HID++ resets (`0x8070` `clear_effect_settings` + default DPI) when supported.
-  - Onboard hardware profiles, macro tables, and firmware cannot and will not be reset automatically.
-- **Close button behavior**:
-  - Clicking the window's **X** button always hides the window and keeps the app running in the system tray. Use **Settings -> Exit Application** or the tray icon's **Exit** menu item to fully terminate the application and its background worker thread.
-- **Cross-platform compilation note**:
-  - On non-Windows targets (e.g. Linux dev machines), Windows-only APIs (`winreg`, `winrt-notification`, `WM_CLOSE` window enumeration) compile cleanly via `#[cfg(windows)]` fallbacks so the codebase stays checkable everywhere.
-
-## Project Structure
-- `src/main.rs` — Logging, startup, `eframe` window configuration
-- `src/app.rs` — Main GUI loop, sidebar navigation, theme switching, close-to-tray handling, background channel updates
-- `src/config.rs` — JSON configuration persistence and safe defaults
-- `src/devices/catalog.rs` — Logitech USB PID / WPID metadata database
-- `src/hidpp/` — HID++ framing, feature constants, typed encoders/decoders, background hardware worker thread
-- `src/system/` — G HUB conflict detector, Windows toast notifications, Startup registry manager, system tray icon
-- `src/ui/` — Theme definitions, custom reusable widgets, and the 5 pages (`Dashboard`, `RGB Lighting`, `DPI Settings`, `Button Configuration`, `Settings`)
+&lt;p align=&quot;center&quot;&gt;
+  &lt;a href=&quot;https://github.com/Kura-XXII/rusto-g102/releases&quot;&gt;Releases&lt;/a&gt; ·
+  &lt;a href=&quot;https://github.com/Kura-XXII/rusto-g102/issues&quot;&gt;Report a Bug&lt;/a&gt; ·
+  &lt;a href=&quot;https://github.com/Kura-XXII/rusto-g102&quot;&gt;GitHub&lt;/a&gt;
+&lt;/p&gt;
 
 ---
 
-> **Disclaimer:** Rusto G102 is an unofficial open-source project and is not affiliated with or endorsed by Logitech. Logitech and G102 are trademarks of their respective owners.
+## Features
+
+- **LIGHTSYNC RGB Control (`0x8071`)** — Off, Static Color, Breathing, Color Cycle, and Color Wave with custom HEX code, R/G/B inputs, brightness, and speed period.
+- **DPI Tuning (`0x2201`)** — Up to 6 custom DPI presets with modal editor, default DPI selector, live slider, and automatic sync when pressing the physical DPI button (`0x8110`).
+- **Polling Rate (`0x8060`)** — Hardware-accurate 125 / 250 / 500 / 1000 Hz switching.
+- **Device Dashboard** — Real-time connection status, firmware version, USB VID/PID, sensor range, response time, and detected HID++ capabilities.
+- **Modern Fluent UI** — Dark Mode & Light Mode, interface scaling (`75% / 100% / 125% / 150%`), custom mouse preview color (Black / White / Blue), optional frameless title bar (`Experimental`), smooth animations, and persistent window size.
+- **System Integration** — System tray (Windows & Linux) with quick navigation (`Dashboard`, `Device Tuning`, `Settings`), desktop DPI notifications when minimized to tray, Logitech G HUB conflict detection, and Start with Windows.
+- **Auto-Updater** — Checks GitHub Releases automatically on startup (stable or pre-release channel) with live download progress bar and automatic restart.
+
+## Supported Hardware
+
+- **Logitech G102 LIGHTSYNC** (`0x046D:0xC092`, `0x046D:0xC093`)
+
+*(Other mice and touchpads are safely ignored and marked as incompatible.)*
+
+## Build from Source
+
+Requires [Rust](https://www.google.com/search?q=https%3A%2F%2Frustup.rs%2F).
+
+```bash
+git clone https://github.com/Kura-XXII/rusto-g102.git
+cd rusto-g102
+cargo run --release
+```
+
+On **Linux (Ubuntu / Mint)**, install system dependencies if needed:
+
+```bash
+sudo apt install libudev-dev libhidapi-dev libgtk-3-dev libayatana-appindicator3-dev
+```
+
+## Packaging
+
+- **Debian / Ubuntu / Linux Mint (`.deb`)**:
+  ```bash
+  cargo install cargo-deb
+  cargo deb
+  ```
+- **Windows (`.exe`, cross-compiled from Linux)**:
+  ```bash
+  sudo apt install gcc-mingw-w64-x86-64
+  rustup target add x86_64-pc-windows-gnu
+  cargo build --release --target x86_64-pc-windows-gnu
+  ```
+- **AppImage (Linux)**: Build the release binary into `AppDir/`, include `AppRun`, `rusto_g102.desktop`, and `assets/rusto_g102_logo.png`, then run `ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run AppDir Rusto-G102-x86_64.AppImage`.
+
+## Configuration & Logs
+
+- **Linux**: `~/.config/logitechg102hub/config.json`
+- **Windows**: `%APPDATA%\LogitechG102Hub\LogitechG102Hub\config\config.json`
+- **Log file**: `logitech_g102_hub.log` (created in the working directory)
+
+## Disclaimer
+
+> **Rusto G102** is an unofficial open-source project and is not affiliated with or endorsed by Logitech. Logitech, G HUB, LIGHTSYNC, and G102 are trademarks of their respective owners.
