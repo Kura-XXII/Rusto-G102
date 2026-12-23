@@ -31,7 +31,7 @@ impl Page {
     fn label(self) -> &'static str {
         match self {
             Self::Dashboard => "Dashboard",
-            Self::DeviceTuning => "Device Tuning",
+            Self::DeviceTuning => "Mouse Settings",
             Self::Settings => "Settings",
         }
     }
@@ -165,6 +165,9 @@ pub struct LogitechG102HubApp {
     update_rx: Receiver<UpdateEvent>,
     update_state: UpdateUiState,
     show_update_modal: bool,
+    single_instance_show: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    hide_on_first_frame: bool,
+    needs_center_restore: bool,
     show_reset_modal: bool,
     show_exit_modal: bool,
     show_add_dpi_modal: bool,
@@ -174,13 +177,15 @@ pub struct LogitechG102HubApp {
 }
 
 impl LogitechG102HubApp {
-    pub fn new(cc: &eframe::CreationContext<'_>) -> Self {
+    pub fn new(cc: &eframe::CreationContext<'_>, single_instance_show: std::sync::Arc<std::sync::atomic::AtomicBool>, start_hidden: bool) -> Self {
         setup_windows_fonts(&cc.egui_ctx);
         let textures = MouseTextures::load(&cc.egui_ctx);
         let app_logo = image::load_from_memory(include_bytes!("../assets/rusto_g102_logo.png"))
             .ok()
             .map(|img| {
-                let rgba = img.to_rgba8();
+                let rgba = img
+                    .resize_exact(48, 48, image::imageops::FilterType::Lanczos3)
+                    .to_rgba8();
                 let size = [rgba.width() as usize, rgba.height() as usize];
                 let color_img = egui::ColorImage::from_rgba_unmultiplied(size, rgba.as_raw());
                 cc.egui_ctx.load_texture("rusto_g102_logo", color_img, egui::TextureOptions::LINEAR)
@@ -195,7 +200,7 @@ impl LogitechG102HubApp {
             notifications_enabled: cfg.notifications_enabled,
             rgb: cfg.rgb.clone(),
         };
-        let worker = HardwareWorkerHandle::spawn(initial_prefs);
+        let worker = HardwareWorkerHandle::spawn(initial_prefs, start_hidden);
         let (update_tx, update_rx): (Sender<UpdateEvent>, Receiver<UpdateEvent>) =
             crossbeam_channel::unbounded();
         // Automatically check GitHub for updates on startup (respects pre-release toggle).
@@ -300,7 +305,7 @@ impl LogitechG102HubApp {
             ghub_running: false,
             ghub_feedback: None,
             ghub_waiting_click: false,
-            last_status: "Scanning automatically for Logitech G102...".into(),
+            last_status: "Looking for your Logitech G102...".into(),
             hex_input,
             selected_speed_idx: 0,
             settings_tab: settings::SettingsTab::Preferences,
@@ -308,6 +313,9 @@ impl LogitechG102HubApp {
             update_rx,
             update_state: UpdateUiState::default(),
             show_update_modal: false,
+            single_instance_show,
+            hide_on_first_frame: start_hidden,
+            needs_center_restore: start_hidden,
             show_reset_modal: false,
             show_exit_modal: false,
             show_add_dpi_modal: false,
@@ -336,11 +344,23 @@ impl LogitechG102HubApp {
     fn save_config(&mut self) {
         self.sync_worker_prefs();
         if let Err(err) = self.cfg.save() {
-            self.last_status = format!("Save error: {err}");
+            self.last_status = format!("Could not save settings: {err}");
         }
     }
 
     fn pump_background_events(&mut self, ctx: &egui::Context) {
+        if self.single_instance_show.swap(false, Ordering::Relaxed) {
+            if let Some(w) = self.worker.as_ref() {
+                w.window_hidden.store(false, Ordering::Relaxed);
+            }
+            if self.needs_center_restore {
+                self.needs_center_restore = false;
+                ctx.send_viewport_cmd(ViewportCommand::OuterPosition(pos2(140.0, 90.0)));
+            }
+            ctx.send_viewport_cmd(ViewportCommand::Visible(true));
+            ctx.send_viewport_cmd(ViewportCommand::Minimized(false));
+            ctx.send_viewport_cmd(ViewportCommand::Focus);
+        }
         let mut pending = Vec::new();
         if let Some(worker) = self.worker.as_ref() {
             while let Ok(evt) = worker.rx.try_recv() {
@@ -357,13 +377,13 @@ impl LogitechG102HubApp {
                 }
                 HardwareEvent::IncompatibleMouse(info) => {
                     self.caps = None;
-                    self.last_status = format!("Incompatible mouse: {}", info.name);
+                    self.last_status = format!("Unsupported mouse: {}", info.name);
                     self.incompatible = Some(info);
                 }
                 HardwareEvent::Disconnected => {
                     self.caps = None;
                     self.incompatible = None;
-                    self.last_status = "No Logitech G102 connected — scanning...".into();
+                    self.last_status = "No Logitech G102 found. Looking for your mouse...".into();
                 }
                 HardwareEvent::DpiApplied { dpi } => {
                     if let Some(dev) = self.caps.as_mut() {
@@ -373,7 +393,7 @@ impl LogitechG102HubApp {
                     if let Some(idx) = self.cfg.dpi_speeds.iter().position(|&d| d == dpi) {
                         self.selected_speed_idx = idx;
                     }
-                    self.last_status = format!("DPI changed to {dpi} DPI");
+                    self.last_status = format!("DPI set to {dpi}");
                 }
                 HardwareEvent::PollingRateApplied(hz) => {
                     if let Some(dev) = self.caps.as_mut() {
@@ -393,13 +413,13 @@ impl LogitechG102HubApp {
                             self.ghub_feedback = Some((n, running, Instant::now()));
                         } else if !running {
                             self.ghub_feedback = Some((
-                                "Logitech G HUB is not running".into(),
+                                "G HUB is not running".into(),
                                 false,
                                 Instant::now(),
                             ));
                         } else {
                             self.ghub_feedback = Some((
-                                "Logitech G HUB is running".into(),
+                                "G HUB is running".into(),
                                 true,
                                 Instant::now(),
                             ));
@@ -440,7 +460,7 @@ impl LogitechG102HubApp {
                     self.update_state.available = None;
                     if manual {
                         self.update_state.status_text =
-                            Some(format!("You are up to date (v{APP_VERSION})."));
+                            Some(format!("You have the latest version. Version {APP_VERSION}."));
                     }
                 }
                 UpdateEvent::UpdateAvailable { info, manual } => {
@@ -465,7 +485,7 @@ impl LogitechG102HubApp {
                 UpdateEvent::ReadyToRestart => {
                     self.update_state.downloading = false;
                     self.update_state.progress = 1.0;
-                    self.update_state.status_text = Some("Restarting to apply update...".into());
+                    self.update_state.status_text = Some("Restarting to finish the update...".into());
                     self.request_full_exit(ctx);
                 }
                 UpdateEvent::DownloadFailed(err) => {
@@ -573,6 +593,13 @@ impl eframe::App for LogitechG102HubApp {
             }
         }
 
+        if self.hide_on_first_frame {
+            self.hide_on_first_frame = false;
+            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+        }
+
+        self.pump_background_events(ctx);
+
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_exit {
             if self.pending_win_save_at.take().is_some() {
                 self.save_config();
@@ -583,8 +610,6 @@ impl eframe::App for LogitechG102HubApp {
             }
             ctx.send_viewport_cmd(ViewportCommand::Visible(false));
         }
-
-        self.pump_background_events(ctx);
 
         let desired_zoom = self.cfg.ui_scale.clamp(0.75, 1.5);
         if (ctx.zoom_factor() - desired_zoom).abs() > 0.001 {
@@ -977,7 +1002,7 @@ impl eframe::App for LogitechG102HubApp {
                             &self.update_state,
                             self.caps.is_some(),
                         );
-                        if act.check_updates_clicked {
+                        if act.check_updates_clicked || act.prerelease_toggled {
                             spawn_update_check(
                                 APP_VERSION,
                                 self.cfg.get_prerelease_updates,
@@ -1053,67 +1078,108 @@ impl eframe::App for LogitechG102HubApp {
             }
         }
 
-        if self.show_update_modal {
-            if let Some(info) = self.update_state.available.clone() {
-                if let Some(download_now) =
-                    settings::render_update_available_modal(ctx, p, &info)
-                {
+        // True OPEN *and* CLOSE animations (150ms ease fade + slide) for all 4 modals
+        {
+            let anim_dur = 0.15_f32;
+            let set_ease = |t: f32| {
+                let ease = 1.0 - (1.0 - t) * (1.0 - t);
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new("active_modal_ease"), ease));
+            };
+
+            let upd_t = ctx.animate_bool_with_time(
+                egui::Id::new("anim_update_modal"),
+                self.show_update_modal && self.update_state.available.is_some(),
+                anim_dur,
+            );
+            if upd_t > 0.01 {
+                if let Some(info) = self.update_state.available.clone() {
+                    set_ease(upd_t);
+                    if let Some(download_now) =
+                        settings::render_update_available_modal(ctx, p, &info)
+                    {
+                        if self.show_update_modal {
+                            self.show_update_modal = false;
+                            if download_now {
+                                self.active_page = Page::Settings;
+                                self.settings_tab = SettingsTab::About;
+                                self.page_transition_time = Instant::now();
+                            }
+                        }
+                    }
+                } else {
                     self.show_update_modal = false;
-                    if download_now {
-                        self.active_page = Page::Settings;
-                        self.settings_tab = SettingsTab::About;
-                        self.page_transition_time = Instant::now();
+                }
+            }
+
+            let add_t = ctx.animate_bool_with_time(
+                egui::Id::new("anim_add_dpi_modal"),
+                self.show_add_dpi_modal,
+                anim_dur,
+            );
+            if add_t > 0.01 {
+                let (min_d, max_d, step_d) = self
+                    .caps
+                    .as_ref()
+                    .map(|c| (c.min_dpi, c.max_dpi, c.dpi_step))
+                    .unwrap_or((200, 8000, 50));
+                set_ease(add_t);
+                if let Some(confirmed) = settings::render_add_dpi_modal(
+                    ctx,
+                    p,
+                    &mut self.add_dpi_draft,
+                    min_d,
+                    max_d,
+                    step_d,
+                ) {
+                    if self.show_add_dpi_modal {
+                        self.show_add_dpi_modal = false;
+                        if confirmed && self.cfg.dpi_speeds.len() < 6 {
+                            let new_val = self.add_dpi_draft.clamp(min_d, max_d);
+                            self.cfg.dpi_speeds.push(new_val);
+                            self.selected_speed_idx = self.cfg.dpi_speeds.len() - 1;
+                            self.save_config();
+                        }
                     }
                 }
-            } else {
-                self.show_update_modal = false;
             }
-        }
 
-        if self.show_add_dpi_modal {
-            let (min_d, max_d, step_d) = self
-                .caps
-                .as_ref()
-                .map(|c| (c.min_dpi, c.max_dpi, c.dpi_step))
-                .unwrap_or((200, 8000, 50));
-            if let Some(confirmed) = settings::render_add_dpi_modal(
-                ctx,
-                p,
-                &mut self.add_dpi_draft,
-                min_d,
-                max_d,
-                step_d,
-            ) {
-                self.show_add_dpi_modal = false;
-                if confirmed && self.cfg.dpi_speeds.len() < 6 {
-                    let new_val = self.add_dpi_draft.clamp(min_d, max_d);
-                    self.cfg.dpi_speeds.push(new_val);
-                    self.selected_speed_idx = self.cfg.dpi_speeds.len() - 1;
-                    self.save_config();
+            let exit_t = ctx.animate_bool_with_time(
+                egui::Id::new("anim_exit_modal"),
+                self.show_exit_modal,
+                anim_dur,
+            );
+            if exit_t > 0.01 {
+                set_ease(exit_t);
+                if let Some(confirmed) = settings::render_exit_modal(ctx, p) {
+                    if self.show_exit_modal {
+                        self.show_exit_modal = false;
+                        if confirmed {
+                            self.request_full_exit(ctx);
+                        }
+                    }
                 }
             }
-        }
 
-        if self.show_exit_modal {
-            if let Some(confirmed) = settings::render_exit_modal(ctx, p) {
-                self.show_exit_modal = false;
-                if confirmed {
-                    self.request_full_exit(ctx);
-                }
-            }
-        }
-
-        if self.show_reset_modal {
-            if let Some(confirmed) = settings::render_reset_modal(ctx, p) {
-                self.show_reset_modal = false;
-                if confirmed {
-                    self.cfg.reset_mouse_settings();
-                    self.hex_input = self.cfg.rgb.hex();
-                    self.save_config();
-                    self.send_cmd(HardwareCommand::SafeReset {
-                        default_dpi: self.cfg.active_dpi,
-                    });
-                    self.last_status = "Mouse customisations reset to defaults.".into();
+            let reset_t = ctx.animate_bool_with_time(
+                egui::Id::new("anim_reset_modal"),
+                self.show_reset_modal,
+                anim_dur,
+            );
+            if reset_t > 0.01 {
+                set_ease(reset_t);
+                if let Some(confirmed) = settings::render_reset_modal(ctx, p) {
+                    if self.show_reset_modal {
+                        self.show_reset_modal = false;
+                        if confirmed {
+                            self.cfg.reset_mouse_settings();
+                            self.hex_input = self.cfg.rgb.hex();
+                            self.save_config();
+                            self.send_cmd(HardwareCommand::SafeReset {
+                                default_dpi: self.cfg.active_dpi,
+                            });
+                            self.last_status = "Mouse settings have been reset.".into();
+                        }
+                    }
                 }
             }
         }

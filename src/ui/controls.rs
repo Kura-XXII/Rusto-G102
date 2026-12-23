@@ -43,7 +43,7 @@ pub fn render(
     };
 
     ui.heading(
-        RichText::new("Device Tuning")
+        RichText::new("Mouse Settings")
             .size(26.0)
             .strong()
             .color(p.text_primary),
@@ -55,17 +55,17 @@ pub fn render(
             ui.horizontal(|ui| {
                 pill(
                     ui,
-                    "Locked",
+                    "Not Connected",
                     p.warning,
                     Color32::from_rgba_unmultiplied(252, 225, 0, 28),
                 );
                 let msg = if let Some(bad) = incompatible {
                     format!(
-                        "Your mouse ({}) is not a Logitech G102, so it is not compatible. Controls are locked.",
+                        "{} is not a Logitech G102. Connect a G102 to use these controls.",
                         bad.name
                     )
                 } else {
-                    "No Logitech G102 detected. Controls are locked until a Logitech G102 is connected.".into()
+                    "No Logitech G102 found. Connect your mouse to change its settings.".into()
                 };
                 ui.label(RichText::new(msg).color(p.text_primary));
             });
@@ -133,7 +133,7 @@ pub fn render(
                     ui.add_enabled_ui(cfg.rgb.enabled && supports_color, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(
-                                RichText::new("Custom Color Code")
+                                RichText::new("Custom Color")
                                     .size(14.0)
                                     .strong()
                                     .color(p.text_primary),
@@ -260,7 +260,7 @@ pub fn render(
                                 ui.add_space(8.0);
                                 ui.horizontal(|ui| {
                                     ui.label(
-                                        RichText::new("Speed Period")
+                                        RichText::new("Effect Speed")
                                             .size(13.0)
                                             .strong()
                                             .color(p.text_primary),
@@ -298,7 +298,7 @@ pub fn render(
                 card(ui, p, |ui| {
                     ui.horizontal(|ui| {
                         ui.label(
-                            RichText::new("Sensitivity (DPI)")
+                            RichText::new("DPI Sensitivity")
                                 .size(16.0)
                                 .strong()
                                 .color(p.text_primary),
@@ -401,7 +401,7 @@ pub fn render(
                                 if cfg.default_dpi_index == idx {
                                     "Default"
                                 } else {
-                                    "Set Default"
+                                    "Make Default"
                                 },
                                 cfg.default_dpi_index == idx,
                             )
@@ -432,14 +432,14 @@ pub fn render(
                 // 3. POLLING RATE / REPORT RATE (Hz) (third!)
                 card(ui, p, |ui| {
                     ui.label(
-                        RichText::new("Polling Rate (Hz)")
+                        RichText::new("Polling Rate")
                             .size(16.0)
                             .strong()
                             .color(p.text_primary),
                     );
                     ui.label(
                         RichText::new(
-                            "How often your mouse reports movement to the PC (1000 Hz = 1 ms response).",
+                            "This controls how often your mouse sends updates to your PC. 1000 Hz means an update every 1 ms.",
                         )
                         .size(12.0)
                         .color(p.text_secondary),
@@ -476,7 +476,7 @@ pub fn render(
             card(ui, p, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.label(
-                        RichText::new("LIVE PREVIEW")
+                        RichText::new("PREVIEW")
                             .size(11.0)
                             .color(p.text_secondary),
                     );
@@ -494,7 +494,7 @@ pub fn render(
                     } else {
                         ui.add_space(40.0);
                         ui.label(
-                            RichText::new("No Logitech G102 detected")
+                            RichText::new("No Logitech G102 connected")
                                 .size(12.5)
                                 .color(p.text_secondary),
                         );
@@ -506,7 +506,7 @@ pub fn render(
                         RichText::new(if cfg.rgb.enabled {
                             format!("{}  •  {}", cfg.rgb.effect.label(), cfg.rgb.hex())
                         } else {
-                            "Lighting Off".into()
+                            "Lighting is off".into()
                         })
                         .size(12.0)
                         .color(p.text_secondary),

@@ -25,7 +25,7 @@ pub fn render(
             if ghub_running {
                 status_pill_pulse(
                     ui,
-                    "G HUB Detected",
+                    "G HUB is running",
                     p.warning,
                     Color32::from_rgba_unmultiplied(252, 225, 0, 28),
                 );
@@ -122,9 +122,9 @@ pub fn render(
                                     .color(p.text_secondary),
                             );
                             let rgb_text = if !dev.has_rgb_control {
-                                "Not Supported".to_string()
+                                "Not supported".to_string()
                             } else if cfg.rgb.enabled {
-                                format!("{} ({})", cfg.rgb.effect.label(), cfg.rgb.hex())
+                                format!("{} · {}", cfg.rgb.effect.label(), cfg.rgb.hex())
                             } else {
                                 "Off".to_string()
                             };
@@ -139,13 +139,13 @@ pub fn render(
                 } else if let Some(bad) = incompatible {
                     status_pill_pulse(
                         ui,
-                        "Incompatible Mouse",
+                        "Unsupported Mouse",
                         p.warning,
                         Color32::from_rgba_unmultiplied(252, 225, 0, 28),
                     );
                     ui.add_space(10.0);
                     ui.label(
-                        RichText::new("Incompatible Mouse Detected")
+                        RichText::new("This mouse is not supported")
                             .size(22.0)
                             .strong()
                             .color(p.text_primary),
@@ -153,21 +153,21 @@ pub fn render(
                     ui.add_space(6.0);
                     ui.label(
                         RichText::new(format!(
-                            "Detected {} (VID 0x{:04X}, PID 0x{:04X}). Rusto G102 only supports Logitech G102.",
-                            bad.name, bad.vid, bad.pid
+                            "{} was detected, but Rusto G102 only works with the Logitech G102.",
+                            bad.name
                         ))
                         .color(p.text_secondary),
                     );
                 } else {
                     status_pill_pulse(
                         ui,
-                        "Disconnected",
+                        "Not connected",
                         p.danger,
                         Color32::from_rgba_unmultiplied(255, 153, 164, 28),
                     );
                     ui.add_space(10.0);
                     ui.label(
-                        RichText::new("No Logitech G102 Detected")
+                        RichText::new("No Logitech G102 found")
                             .size(22.0)
                             .strong()
                             .color(p.text_primary),
@@ -175,7 +175,7 @@ pub fn render(
                     ui.add_space(6.0);
                     ui.label(
                         RichText::new(
-                            "Plug in a Logitech G102 mouse.",
+                            "Connect your Logitech G102 to get started.",
                         )
                         .color(p.text_secondary),
                     );
@@ -189,7 +189,7 @@ pub fn render(
     if let Some(dev) = caps {
         card(ui, p, |ui| {
             ui.label(
-                RichText::new("G102 Device Data")
+                RichText::new("Mouse Details")
                     .size(16.0)
                     .strong()
                     .color(p.text_primary),
@@ -201,7 +201,7 @@ pub fn render(
             let min_hz = dev.supported_polling_rates.iter().copied().min().unwrap_or(125);
             let max_ms = if min_hz > 0 { 1000 / min_hz } else { 8 };
             let rates_list = if dev.supported_polling_rates.is_empty() {
-                "Unavailable".to_string()
+                "Not available".to_string()
             } else {
                 dev.supported_polling_rates
                     .iter()
@@ -223,82 +223,82 @@ pub fn render(
             data_row(
                 ui,
                 p,
-                "USB Vendor / Product ID",
+                "USB ID",
                 &format!("0x046D : 0x{:04X}", dev.pid),
             );
             data_row(
                 ui,
                 p,
-                "Firmware Version",
-                dev.firmware_version.as_deref().unwrap_or("Unavailable"),
+                "Firmware",
+                dev.firmware_version.as_deref().unwrap_or("Not available"),
             );
             data_row(
                 ui,
                 p,
-                "HID++ Device Index",
+                "Device Index",
                 &format!("0x{:02X}", dev.device_index),
             );
             data_row(
                 ui,
                 p,
-                "Sensor DPI Range",
-                &format!("{} – {} DPI (step {} DPI)", dev.min_dpi, dev.max_dpi, dev.dpi_step),
+                "DPI Range",
+                &format!("{}–{} DPI · Step {}", dev.min_dpi, dev.max_dpi, dev.dpi_step),
             );
             data_row(
                 ui,
                 p,
-                "Response Time Range",
-                &format!("{min_ms} ms (min) – {max_ms} ms (max)"),
+                "Response Time",
+                &format!("{min_ms}–{max_ms} ms"),
             );
-            data_row(ui, p, "Max Polling Rate", &format!("{max_hz} Hz"));
-            data_row(ui, p, "Supported Polling Rates", &rates_list);
-            data_row(ui, p, "Physical Buttons", &format!("{}", dev.button_count));
-            data_row(ui, p, "RGB Technology", dev.rgb_engine.label());
-            data_row(ui, p, "Supported RGB Effects", &effects_list);
+            data_row(ui, p, "Maximum Polling Rate", &format!("{max_hz} Hz"));
+            data_row(ui, p, "Available Polling Rates", &rates_list);
+            data_row(ui, p, "Mouse Buttons", &format!("{}", dev.button_count));
+            data_row(ui, p, "RGB Support", dev.rgb_engine.label());
+            data_row(ui, p, "Available RGB Effects", &effects_list);
             data_row(
                 ui,
                 p,
-                "Adjustable DPI (0x2201)",
+                "DPI Control",
                 if dev.has_dpi_control {
                     "Supported"
                 } else {
-                    "Not Supported"
+                    "Not supported"
                 },
             );
             data_row(
                 ui,
                 p,
-                "Adjustable Report Rate (0x8060)",
+                "Polling Rate Control",
                 if dev.has_report_rate {
                     "Supported"
                 } else {
-                    "Not Supported"
+                    "Not supported"
                 },
             );
             data_row(
                 ui,
                 p,
-                "Onboard Memory Profiles (0x8100)",
+                "Onboard Profiles",
                 if dev.has_onboard_profiles {
                     "Supported"
                 } else {
-                    "Not Supported"
+                    "Not supported"
                 },
             );
             data_row(
                 ui,
                 p,
-                "Mouse Button Spy (0x8110)",
+                "Button Monitoring",
                 if dev.has_button_spy {
                     "Supported"
                 } else {
-                    "Not Supported"
+                    "Not supported"
                 },
             );
             data_row(
                 ui,
                 p,
-                "HID++ Features Count",
+                "Supported Features",
                 &format!("{} features", dev.raw_features.len()),
             );
             let feature_list = dev

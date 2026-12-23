@@ -26,14 +26,14 @@ pub enum HidppError {
 impl std::fmt::Display for HidppError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            Self::Io(msg) => write!(f, "HID I/O error: {msg}"),
-            Self::Timeout => write!(f, "Timed out waiting for HID++ response"),
-            Self::NotConnected => write!(f, "No Logitech G102 mouse connected"),
-            Self::UnsupportedFeature(id) => write!(f, "Device does not support feature 0x{id:04X}"),
+            Self::Io(msg) => write!(f, "Mouse communication error: {msg}"),
+            Self::Timeout => write!(f, "The mouse took too long to respond."),
+            Self::NotConnected => write!(f, "No Logitech G102 connected."),
+            Self::UnsupportedFeature(id) => write!(f, "This mouse does not support feature 0x{id:04X}"),
             Self::DeviceError { code, message } => {
-                write!(f, "HID++ device error 0x{code:02X}: {message}")
+                write!(f, "Mouse error 0x{code:02X}: {message}")
             }
-            Self::InvalidResponse(msg) => write!(f, "Invalid HID++ response: {msg}"),
+            Self::InvalidResponse(msg) => write!(f, "Invalid response from the mouse: {msg}"),
         }
     }
 }

@@ -63,7 +63,7 @@ pub fn close_ghub_gracefully() -> GhubCloseOutcome {
 
     if ctx.posted_count == 0 {
         return GhubCloseOutcome::CouldNotClose(
-            "G HUB is running without a closable window (e.g. background tray only). Please close it manually."
+            "G HUB is running in the background and could not be closed. Please close it manually."
                 .into(),
         );
     }
@@ -77,7 +77,7 @@ pub fn close_ghub_gracefully() -> GhubCloseOutcome {
     }
 
     GhubCloseOutcome::CouldNotClose(
-        "Logitech G HUB did not close after a polite close request. Please close it manually to avoid conflicts."
+        "G HUB did not close. Please close it manually before using Rusto G102."
             .into(),
     )
 }

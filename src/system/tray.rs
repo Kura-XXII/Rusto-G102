@@ -24,9 +24,9 @@ impl AppTray {
         let menu = Menu::new();
         let show_item = MenuItem::new("Open Rusto G102", true, None);
         let dashboard_item = MenuItem::new("Dashboard", true, None);
-        let tuning_item = MenuItem::new("Device Tuning", true, None);
+        let tuning_item = MenuItem::new("Mouse Settings", true, None);
         let settings_item = MenuItem::new("Settings", true, None);
-        let exit_item = MenuItem::new("Exit Application", true, None);
+        let exit_item = MenuItem::new("Quit Rusto G102", true, None);
 
         let show_id = show_item.id().clone();
         let dashboard_id = dashboard_item.id().clone();

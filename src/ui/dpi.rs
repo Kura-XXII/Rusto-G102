@@ -28,7 +28,7 @@ pub fn render(
 
     if caps.is_some() && !supported {
         ui.heading(
-            RichText::new("Sensitivity (DPI)")
+            RichText::new("DPI Sensitivity")
                 .size(26.0)
                 .strong()
                 .color(p.text_primary),
@@ -37,13 +37,13 @@ pub fn render(
         card(ui, p, |ui| {
             pill(
                 ui,
-                "Not Supported",
+                "Not supported",
                 p.warning,
                 Color32::from_rgba_unmultiplied(252, 225, 0, 28),
             );
             ui.add_space(6.0);
             ui.label(
-                RichText::new("This mouse does not expose HID++ 0x2201 (AdjustableDPI).")
+                RichText::new("This mouse does not support DPI control through Rusto G102.")
                     .color(p.text_secondary),
             );
         });
@@ -58,14 +58,14 @@ pub fn render(
     }
 
     ui.heading(
-        RichText::new("Sensitivity (DPI)")
+        RichText::new("DPI Sensitivity")
             .size(26.0)
             .strong()
             .color(p.text_primary),
     );
     ui.label(
         RichText::new(
-            "DPI is the speed of your mouse on the screen. Use the DPI button on your mouse to quickly cycle through these speeds.",
+            "DPI controls how quickly your pointer moves. Select a speed below or use your mouse DPI button to switch between saved speeds.",
         )
         .color(p.text_secondary)
         .size(13.5),
@@ -76,13 +76,13 @@ pub fn render(
     card(ui, p, |ui| {
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new("DPI SPEEDS")
+                RichText::new("DPI PRESETS")
                     .size(12.0)
                     .strong()
                     .color(p.text_secondary),
             );
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if cfg.dpi_speeds.len() < 6 && ui.button("+ Add Speed").clicked() {
+                if cfg.dpi_speeds.len() < 6 && ui.button("+ Add Preset").clicked() {
                     let next = cfg
                         .dpi_speeds
                         .last()
@@ -160,7 +160,7 @@ pub fn render(
 
         ui.horizontal(|ui| {
             ui.label(
-                RichText::new(format!("Edit Speed #{}", idx + 1))
+                RichText::new(format!("Edit Preset #{}", idx + 1))
                     .size(15.0)
                     .strong()
                     .color(p.text_primary),
@@ -192,7 +192,7 @@ pub fn render(
                     if ui
                         .selectable_label(
                             is_def,
-                            RichText::new(if is_def { "★ Default" } else { "Set Default" })
+                            RichText::new(if is_def { "★ Default" } else { "Make Default" })
                                 .color(if is_def { p.amber } else { p.text_primary }),
                         )
                         .clicked()
@@ -218,7 +218,7 @@ pub fn render(
         ui.add_space(4.0);
         ui.label(
             RichText::new(format!(
-                "Sensor limits: {min_dpi} – {max_dpi} DPI (step {step})  •  Changes apply immediately"
+                "DPI range: {min_dpi}–{max_dpi} · Step: {step} · Changes apply instantly"
             ))
             .size(12.0)
             .color(p.text_secondary),

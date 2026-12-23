@@ -360,12 +360,14 @@ pub fn fluent_modal_shell(
     width: f32,
     body: impl FnOnce(&mut Ui),
 ) {
+    let ease = ctx
+        .data(|d| d.get_temp::<f32>(egui::Id::new("active_modal_ease")))
+        .unwrap_or(1.0)
+        .clamp(0.0, 1.0);
+
     let screen = ctx.screen_rect();
-    let scrim = if p.is_dark {
-        Color32::from_rgba_unmultiplied(0, 0, 0, 150)
-    } else {
-        Color32::from_rgba_unmultiplied(0, 0, 0, 80)
-    };
+    let scrim_max = if p.is_dark { 120.0 } else { 56.0 };
+    let scrim = Color32::from_rgba_unmultiplied(0, 0, 0, (scrim_max * ease) as u8);
     egui::Area::new(egui::Id::new(format!("{id}_scrim")))
         .fixed_pos(screen.min)
         .order(egui::Order::Middle)
@@ -374,23 +376,28 @@ pub fn fluent_modal_shell(
             ui.painter().rect_filled(rect, Rounding::ZERO, scrim);
         });
 
+    let y_offset = (1.0 - ease) * 12.0;
     egui::Area::new(egui::Id::new(id))
-        .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, 0.0))
+        .anchor(egui::Align2::CENTER_CENTER, vec2(0.0, y_offset))
         .order(egui::Order::Foreground)
         .show(ctx, |ui| {
+            ui.set_opacity(ease);
             egui::Frame::none()
                 .fill(p.card_bg)
                 .stroke(Stroke::new(1.0_f32, p.card_border))
-                .rounding(Rounding::same(14.0_f32))
-                .inner_margin(egui::Margin::same(22.0))
+                .rounding(Rounding::same(12.0_f32))
+                .inner_margin(egui::Margin::symmetric(22.0, 20.0))
                 .show(ui, |ui| {
                     ui.set_width(width);
                     ui.label(
                         RichText::new(title)
-                            .size(18.0)
+                            .size(17.0)
                             .strong()
                             .color(p.text_primary),
                     );
+                    ui.add_space(8.0);
+                    let div_rect = ui.allocate_space(vec2(ui.available_width(), 1.0)).1;
+                    ui.painter().rect_filled(div_rect, Rounding::ZERO, p.card_border);
                     ui.add_space(10.0);
                     body(ui);
                 });

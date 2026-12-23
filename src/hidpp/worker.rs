@@ -85,15 +85,15 @@ pub struct HardwareWorkerHandle {
 }
 
 impl HardwareWorkerHandle {
-    pub fn spawn(initial_prefs: WorkerPrefs) -> Self {
+    pub fn spawn(initial_prefs: WorkerPrefs, start_hidden: bool) -> Self {
         let (cmd_tx, cmd_rx) = crossbeam_channel::unbounded();
         let (evt_tx, evt_rx) = crossbeam_channel::unbounded();
-        let window_hidden = Arc::new(AtomicBool::new(false));
+        let window_hidden = Arc::new(AtomicBool::new(start_hidden));
         let hidden_clone = Arc::clone(&window_hidden);
 
         let join = thread::Builder::new()
             .name("g102-hidpp-worker".into())
-            .spawn(move || worker_loop(cmd_rx, evt_tx, initial_prefs, hidden_clone))
+            .spawn(move || worker_loop(cmd_rx, evt_tx, initial_prefs, hidden_clone, start_hidden))
             .expect("failed to spawn G102 HID++ worker thread");
 
         Self {
@@ -273,6 +273,7 @@ fn worker_loop(
     evt_tx: Sender<HardwareEvent>,
     mut prefs: WorkerPrefs,
     window_hidden: Arc<AtomicBool>,
+    mut notify_startup_dpi: bool,
 ) {
     let mut api = match HidApi::new() {
         Ok(a) => a,
@@ -527,6 +528,11 @@ fn worker_loop(
                         }
                     }
                     let _ = evt_tx.send(HardwareEvent::Connected(conn.caps.clone()));
+                        if cfg!(windows) && notify_startup_dpi && prefs.notifications_enabled {
+                            notify_startup_dpi = false;
+                            let dpi_val = conn.caps.current_dpi.unwrap_or(prefs.active_dpi);
+                            notify_dpi_changed(dpi_val);
+                        }
                     active = Some(conn);
                 }
                 ScanResult::Incompatible(info) => {

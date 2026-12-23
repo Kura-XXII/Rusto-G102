@@ -1,8 +1,19 @@
-use std::fs::OpenOptions;
+use std::fs::{self, OpenOptions};
 use std::io::Write;
+use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-pub const LOG_FILE_NAME: &str = "logitech_g102_hub.log";
+pub const LOG_FILE_NAME: &str = "rusto_g102.log";
+
+pub fn log_path() -> PathBuf {
+    if let Some(cfg_path) = crate::config::AppConfig::config_path() {
+        if let Some(dir) = cfg_path.parent() {
+            let _ = fs::create_dir_all(dir);
+            return dir.join(LOG_FILE_NAME);
+        }
+    }
+    PathBuf::from(LOG_FILE_NAME)
+}
 
 pub fn log_line(level: &str, msg: &str) {
     let secs = SystemTime::now()
@@ -21,7 +32,7 @@ pub fn log_line(level: &str, msg: &str) {
     if let Ok(mut file) = OpenOptions::new()
         .create(true)
         .append(true)
-        .open(LOG_FILE_NAME)
+        .open(log_path())
     {
         let _ = writeln!(file, "{formatted}");
     }
@@ -39,6 +50,7 @@ pub fn log_error(msg: &str) {
     log_line("ERROR", msg);
 }
 
+#[allow(dead_code)]
 pub fn log_debug(msg: &str) {
     log_line("DEBUG", msg);
 }

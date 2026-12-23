@@ -24,11 +24,40 @@ pub struct AppPalette {
     pub is_dark: bool,
 }
 
+
+#[cfg(windows)]
+pub fn detect_system_theme() -> ThemeMode {
+    use winreg::enums::HKEY_CURRENT_USER;
+    use winreg::RegKey;
+    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
+    let val: u32 = hkcu
+        .open_subkey("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize")
+        .and_then(|k| k.get_value("AppsUseLightTheme"))
+        .unwrap_or(0);
+    if val == 1 {
+        ThemeMode::Light
+    } else {
+        ThemeMode::Dark
+    }
+}
+
+#[cfg(not(windows))]
+pub fn detect_system_theme() -> ThemeMode {
+    ThemeMode::Dark
+}
+
+pub fn resolve_theme_mode(mode: ThemeMode) -> ThemeMode {
+    match mode {
+        ThemeMode::System => detect_system_theme(),
+        other => other,
+    }
+}
+
 impl AppPalette {
     pub fn from_mode(mode: ThemeMode) -> Self {
-        match mode {
+        match resolve_theme_mode(mode) {
             // Microsoft Store / Windows 11 Settings Fluent 2 Dark
-            ThemeMode::Dark => Self {
+            ThemeMode::Dark | ThemeMode::System => Self {
                 bg: Color32::from_rgb(32, 32, 32),            // #202020
                 sidebar_bg: Color32::from_rgb(28, 28, 28),    // #1C1C1C
                 card_bg: Color32::from_rgb(43, 43, 43),       // #2B2B2B

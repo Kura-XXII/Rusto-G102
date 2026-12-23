@@ -8,7 +8,19 @@ use std::process::Command;
 use std::thread;
 
 pub const GITHUB_OWNER: &str = "Kura-XXII";
-pub const GITHUB_REPO: &str = "rusto-g102";
+pub const GITHUB_REPO: &str = "Rusto-G102";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallKind {
+    #[cfg(windows)]
+    WindowsExe,
+    #[cfg(target_os = "linux")]
+    AppImage,
+    #[cfg(target_os = "linux")]
+    Deb,
+    #[cfg(not(windows))]
+    RawBinary,
+}
 
 #[derive(Debug, Clone)]
 pub struct UpdateInfo {
@@ -57,7 +69,6 @@ struct SemVer {
     major: u64,
     minor: u64,
     patch: u64,
-    /// None = stable release (ranks higher than any pre-release with same major.minor.patch).
     pre: Option<(String, u64)>,
 }
 
@@ -93,10 +104,34 @@ fn is_newer(remote_tag: &str, current_ver: &str) -> bool {
         return (r.major, r.minor, r.patch) > (c.major, c.minor, c.patch);
     }
     match (&r.pre, &c.pre) {
-        (None, Some(_)) => true, // stable > pre-release
+        (None, Some(_)) => true,
         (Some(_), None) => false,
         (None, None) => false,
         (Some(rp), Some(cp)) => rp > cp,
+    }
+}
+
+pub fn detect_install_kind() -> InstallKind {
+    #[cfg(windows)]
+    {
+        InstallKind::WindowsExe
+    }
+    #[cfg(target_os = "linux")]
+    {
+        if std::env::var("APPIMAGE").map(|v| !v.is_empty()).unwrap_or(false) {
+            return InstallKind::AppImage;
+        }
+        if let Ok(exe) = std::env::current_exe() {
+            let s = exe.to_string_lossy();
+            if s.starts_with("/usr/bin/") || s.starts_with("/usr/local/bin/") {
+                return InstallKind::Deb;
+            }
+        }
+        InstallKind::RawBinary
+    }
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        InstallKind::RawBinary
     }
 }
 
@@ -113,25 +148,30 @@ fn pick_platform_asset(assets: &[GhAsset]) -> Option<&GhAsset> {
     }
     #[cfg(target_os = "linux")]
     {
-        assets
-            .iter()
-            .find(|a| {
-                let n = a.name.to_ascii_lowercase();
-                (n.contains("linux") || n.contains("rusto_g102") || n.contains("rusto-g102"))
-                    && !n.ends_with(".exe")
-                    && !n.ends_with(".zip")
-                    && !n.ends_with(".sha256")
-            })
-            .or_else(|| {
-                assets.iter().find(|a| {
+        match detect_install_kind() {
+            InstallKind::AppImage => assets
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase().ends_with(".appimage")),
+            InstallKind::Deb => assets
+                .iter()
+                .find(|a| a.name.to_ascii_lowercase().ends_with(".deb")),
+            InstallKind::RawBinary => assets
+                .iter()
+                .find(|a| {
                     let n = a.name.to_ascii_lowercase();
-                    !n.ends_with(".exe")
+                    (n.contains("linux") || n.contains("rusto_g102") || n.contains("rusto-g102"))
+                        && !n.ends_with(".exe")
                         && !n.ends_with(".zip")
-                        && !n.ends_with(".tar.gz")
+                        && !n.ends_with(".deb")
+                        && !n.ends_with(".appimage")
                         && !n.ends_with(".sha256")
-                        && !n.ends_with(".md")
                 })
-            })
+                .or_else(|| {
+                    assets
+                        .iter()
+                        .find(|a| a.name.to_ascii_lowercase().ends_with(".appimage"))
+                }),
+        }
     }
     #[cfg(not(any(windows, target_os = "linux")))]
     {
@@ -198,8 +238,9 @@ pub fn spawn_update_check(
                             expected_size: asset.map(|a| a.size).filter(|&s| s > 0),
                         };
                         log_info(&format!(
-                            "Update available: {} (current {current_version})",
-                            info.tag_name
+                            "Update available: {} (current {current_version}, mode={:?})",
+                            info.tag_name,
+                            detect_install_kind()
                         ));
                         let _ = tx.send(UpdateEvent::UpdateAvailable { info, manual });
                     } else {
@@ -228,13 +269,14 @@ pub fn spawn_update_download(info: UpdateInfo, current_version: &'static str, tx
         .spawn(move || {
             let Some(url) = info.download_url.clone() else {
                 let _ = tx.send(UpdateEvent::DownloadFailed(
-                    "No compatible binary found in this release.".into(),
+                    "No compatible package found for this installation type.".into(),
                 ));
                 return;
             };
 
+            let kind = detect_install_kind();
             let user_agent = format!("RustoG102/{current_version}");
-            log_info(&format!("Downloading update from {url}"));
+            log_info(&format!("Downloading update ({kind:?}) from {url}"));
 
             let resp = match ureq::get(&url).set("User-Agent", &user_agent).call() {
                 Ok(r) => r,
@@ -252,17 +294,15 @@ pub fn spawn_update_download(info: UpdateInfo, current_version: &'static str, tx
                 .or(info.expected_size)
                 .unwrap_or(0);
 
-            let current_exe = match std::env::current_exe() {
-                Ok(p) => p,
+            let (target_path, new_path) = match resolve_target_paths(kind, info.asset_name.as_deref()) {
+                Ok(pair) => pair,
                 Err(e) => {
-                    let msg = format!("Could not locate current executable: {e}");
-                    log_error(&msg);
-                    let _ = tx.send(UpdateEvent::DownloadFailed(msg));
+                    log_error(&e);
+                    let _ = tx.send(UpdateEvent::DownloadFailed(e));
                     return;
                 }
             };
 
-            let new_path = temp_update_path(&current_exe);
             let mut file = match File::create(&new_path) {
                 Ok(f) => f,
                 Err(e) => {
@@ -309,7 +349,7 @@ pub fn spawn_update_download(info: UpdateInfo, current_version: &'static str, tx
             }
             drop(file);
 
-            if let Err(e) = install_and_relaunch(&current_exe, &new_path) {
+            if let Err(e) = install_update(kind, &target_path, &new_path) {
                 log_error(&format!("Failed to install update: {e}"));
                 let _ = tx.send(UpdateEvent::DownloadFailed(e));
                 return;
@@ -324,47 +364,105 @@ pub fn spawn_update_download(info: UpdateInfo, current_version: &'static str, tx
         });
 }
 
-fn temp_update_path(current_exe: &PathBuf) -> PathBuf {
+fn resolve_target_paths(kind: InstallKind, asset_name: Option<&str>) -> Result<(PathBuf, PathBuf), String> {
     #[cfg(windows)]
     {
-        current_exe.with_extension("new.exe")
+        let _ = (kind, asset_name);
+        let current_exe = std::env::current_exe()
+            .map_err(|e| format!("Could not locate current executable: {e}"))?;
+        let new_path = current_exe.with_extension("new.exe");
+        Ok((current_exe, new_path))
     }
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
     {
-        let mut p = current_exe.clone().into_os_string();
-        p.push(".new");
-        PathBuf::from(p)
+        match kind {
+            InstallKind::AppImage => {
+                let appimage = std::env::var("APPIMAGE")
+                    .map_err(|_| "APPIMAGE path not found.".to_string())?;
+                let target = PathBuf::from(appimage);
+                let mut tmp = target.clone().into_os_string();
+                tmp.push(".new");
+                Ok((target, PathBuf::from(tmp)))
+            }
+            InstallKind::Deb => {
+                let name = asset_name.unwrap_or("rusto_g102_update.deb");
+                let deb_path = std::env::temp_dir().join(name);
+                Ok((deb_path.clone(), deb_path))
+            }
+            InstallKind::RawBinary => {
+                let current_exe = std::env::current_exe()
+                    .map_err(|e| format!("Could not locate current executable: {e}"))?;
+                let mut tmp = current_exe.clone().into_os_string();
+                tmp.push(".new");
+                Ok((current_exe, PathBuf::from(tmp)))
+            }
+        }
     }
-}
-
-#[cfg(unix)]
-fn install_and_relaunch(current_exe: &PathBuf, new_path: &PathBuf) -> Result<(), String> {
-    use std::os::unix::fs::PermissionsExt;
-    let mut perms = fs::metadata(new_path)
-        .map_err(|e| format!("metadata failed: {e}"))?
-        .permissions();
-    perms.set_mode(0o755);
-    fs::set_permissions(new_path, perms).map_err(|e| format!("chmod failed: {e}"))?;
-
-    fs::rename(new_path, current_exe).map_err(|e| format!("replace failed: {e}"))?;
-    Command::new(current_exe)
-        .spawn()
-        .map_err(|e| format!("relaunch failed: {e}"))?;
-    Ok(())
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = (kind, asset_name);
+        let current_exe = std::env::current_exe()
+            .map_err(|e| format!("Could not locate current executable: {e}"))?;
+        let mut tmp = current_exe.clone().into_os_string();
+        tmp.push(".new");
+        Ok((current_exe, PathBuf::from(tmp)))
+    }
 }
 
 #[cfg(windows)]
-fn install_and_relaunch(current_exe: &PathBuf, new_path: &PathBuf) -> Result<(), String> {
-    // Windows cannot overwrite a running executable directly: wait briefly, swap, and relaunch.
+fn install_update(_kind: InstallKind, current_exe: &PathBuf, new_path: &PathBuf) -> Result<(), String> {
+    // Untouched Windows .exe swap + relaunch flow
     let target = current_exe.to_string_lossy().replace('\'', "''");
     let source = new_path.to_string_lossy().replace('\'', "''");
     let script = format!(
-        "Start-Sleep -Milliseconds 700; Move-Item -Force '{}' '{}'; Start-Process '{}'",
+        "Start-Sleep -Milliseconds 700; Move-Item -Force '{}' '{}'; Start-Process '{}' -ArgumentList '--restarting'",
         source, target, target
     );
     Command::new("powershell")
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
         .spawn()
         .map_err(|e| format!("relaunch helper failed: {e}"))?;
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+fn install_update(kind: InstallKind, target_path: &PathBuf, new_path: &PathBuf) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    match kind {
+        InstallKind::AppImage | InstallKind::RawBinary => {
+            let mut perms = fs::metadata(new_path)
+                .map_err(|e| format!("metadata failed: {e}"))?
+                .permissions();
+            perms.set_mode(0o755);
+            fs::set_permissions(new_path, perms).map_err(|e| format!("chmod failed: {e}"))?;
+
+            fs::rename(new_path, target_path).map_err(|e| format!("replace failed: {e}"))?;
+            Command::new(target_path)
+                .arg("--restarting")
+                .spawn()
+                .map_err(|e| format!("relaunch failed: {e}"))?;
+            Ok(())
+        }
+        InstallKind::Deb => {
+            // Install .deb cleanly via pkexec AFTER the app closes, without restarting!
+            let escaped = new_path.to_string_lossy().replace('\'', "'\\''");
+            let cmd = format!("sleep 0.6; pkexec dpkg -i '{escaped}' && rm -f '{escaped}'");
+            Command::new("sh")
+                .arg("-c")
+                .arg(cmd)
+                .spawn()
+                .map_err(|e| format!("Could not launch .deb installer: {e}"))?;
+            Ok(())
+        }
+    }
+}
+
+#[cfg(not(any(windows, target_os = "linux")))]
+fn install_update(_kind: InstallKind, target_path: &PathBuf, new_path: &PathBuf) -> Result<(), String> {
+    fs::rename(new_path, target_path).map_err(|e| format!("replace failed: {e}"))?;
+    Command::new(target_path)
+        .arg("--restarting")
+        .spawn()
+        .map_err(|e| format!("relaunch failed: {e}"))?;
     Ok(())
 }

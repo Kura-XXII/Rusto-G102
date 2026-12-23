@@ -30,7 +30,7 @@ pub fn render(
                     .color(p.text_primary),
             );
             ui.label(
-                RichText::new("Connect a compatible Logitech RGB gaming mouse to configure lighting.")
+                RichText::new("Connect a supported Logitech mouse to change its lighting.")
                     .color(p.text_secondary),
             );
         });
@@ -41,13 +41,13 @@ pub fn render(
         card(ui, p, |ui| {
             pill(
                 ui,
-                "Hardware Limitation",
+                "RGB not supported",
                 p.warning,
                 Color32::from_rgba_unmultiplied(252, 225, 0, 28),
             );
             ui.add_space(8.0);
             ui.label(
-                RichText::new(format!("{} does not support RGB lighting", dev.model_name))
+                RichText::new(format!("{} does not support RGB lighting.", dev.model_name))
                     .size(18.0)
                     .strong()
                     .color(p.text_primary),
@@ -55,7 +55,7 @@ pub fn render(
             ui.add_space(4.0);
             ui.label(
                 RichText::new(
-                    "Neither HID++ 0x8070 (ColorLEDEffects) nor 0x8071 (RGBEffects) was reported by this device.",
+                    "This mouse does not provide the RGB controls needed by Rusto G102.",
                 )
                 .color(p.text_secondary),
             );
@@ -79,7 +79,7 @@ pub fn render(
             card(ui, p, |ui| {
                 ui.horizontal(|ui| {
                     ui.label(
-                        RichText::new("Enable RGB Lighting")
+                        RichText::new("RGB Lighting")
                             .size(16.0)
                             .strong()
                             .color(p.text_primary),
@@ -110,7 +110,7 @@ pub fn render(
                 let supports_color =
                     matches!(rgb.effect, RgbEffectKind::Static | RgbEffectKind::Breathing);
                 ui.add_enabled_ui(rgb.enabled && supports_color, |ui| {
-                    ui.label(RichText::new("COLOR PICKER").size(11.0).color(p.text_secondary));
+                    ui.label(RichText::new("COLOR").size(11.0).color(p.text_secondary));
                     ui.add_space(4.0);
                     let mut color = [rgb.r, rgb.g, rgb.b];
                     ui.horizontal(|ui| {
@@ -155,7 +155,7 @@ pub fn render(
                 ui.add_space(14.0);
                 ui.add_enabled_ui(rgb.enabled && rgb.effect != RgbEffectKind::Off, |ui| {
                     ui.label(
-                        RichText::new(format!("BRIGHTNESS — {}%", rgb.brightness))
+                        RichText::new(format!("BRIGHTNESS · {}%", rgb.brightness))
                             .size(11.0)
                             .color(p.text_secondary),
                     );
@@ -176,7 +176,7 @@ pub fn render(
                     if supports_speed {
                         ui.add_space(10.0);
                         ui.label(
-                            RichText::new(format!("EFFECT PERIOD (SPEED) — {} ms", rgb.period_ms))
+                            RichText::new(format!("EFFECT SPEED · {} ms", rgb.period_ms))
                                 .size(11.0)
                                 .color(p.text_secondary),
                         );
@@ -193,7 +193,7 @@ pub fn render(
                     ui.add_space(12.0);
                     ui.label(
                         RichText::new(format!(
-                            "Detected zones: {}",
+                            "Lighting zones: {}",
                             dev.rgb_zones
                                 .iter()
                                 .map(|z| z.location_name.as_str())
@@ -213,7 +213,7 @@ pub fn render(
             card(ui, p, |ui| {
                 ui.vertical_centered(|ui| {
                     ui.label(
-                        RichText::new("LIVE PREVIEW")
+                        RichText::new("PREVIEW")
                             .size(11.0)
                             .color(p.text_secondary),
                     );
@@ -232,7 +232,7 @@ pub fn render(
                         RichText::new(if rgb.enabled {
                             format!("{}  •  {}", rgb.effect.label(), rgb.hex())
                         } else {
-                            "Lighting Disabled".into()
+                            "Lighting is off".into()
                         })
                         .size(12.5)
                         .color(p.text_secondary),

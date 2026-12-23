@@ -1,4 +1,4 @@
-use directories::ProjectDirs;
+use directories::BaseDirs;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::path::PathBuf;
@@ -7,6 +7,7 @@ use std::path::PathBuf;
 pub enum ThemeMode {
     Dark,
     Light,
+    System,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -142,7 +143,7 @@ fn default_window_height() -> f32 {
 }
 
 fn default_custom_title_bar() -> bool {
-    true
+    false
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -182,7 +183,7 @@ impl Default for AppConfig {
             ui_scale: 1.0,
             window_width: 1080.0,
             window_height: 720.0,
-            custom_title_bar: true,
+            custom_title_bar: false,
             custom_shell_enabled: false,
             shell_color: ShellColor::Black,
             start_with_windows: false,
@@ -209,8 +210,8 @@ impl AppConfig {
     }
 
     pub fn config_path() -> Option<PathBuf> {
-        let dirs = ProjectDirs::from("com", "LogitechG102Hub", "LogitechG102Hub")?;
-        Some(dirs.config_dir().join("config.json"))
+        let dirs = BaseDirs::new()?;
+        Some(dirs.config_dir().join("Rusto G102").join("config.json"))
     }
 
     pub fn load() -> Self {
@@ -239,6 +240,10 @@ impl AppConfig {
                 }
                 if cfg.window_width < 860.0 || !cfg.window_width.is_finite() {
                     cfg.window_width = 1080.0;
+                }
+                #[cfg(not(windows))]
+                if cfg.theme == ThemeMode::System {
+                    cfg.theme = ThemeMode::Dark;
                 }
                 if cfg.window_height < 580.0 || !cfg.window_height.is_finite() {
                     cfg.window_height = 720.0;

@@ -18,13 +18,21 @@ fn main() -> eframe::Result<()> {
         .with_target(false)
         .try_init();
 
+    let is_restarting = std::env::args().any(|a| a == "--restarting");
+    let start_hidden = std::env::args().any(|a| a == "--startup");
+    let Some(instance_guard) = crate::system::single_instance::acquire(is_restarting) else {
+        crate::system::logger::log_line("INFO", "Another instance of Rusto G102 is already running; focusing existing window.");
+        return Ok(());
+    };
     crate::system::logger::log_line("INFO", "=== Starting Rusto G102 (Pure Rust) ===");
 
     let initial_cfg = config::AppConfig::load();
     let icon_data = image::load_from_memory(include_bytes!("../assets/rusto_g102_logo.png"))
         .ok()
         .map(|img| {
-            let rgba = img.to_rgba8();
+            let rgba = img
+                .resize_exact(64, 64, image::imageops::FilterType::Lanczos3)
+                .to_rgba8();
             let (width, height) = rgba.dimensions();
             egui::IconData {
                 rgba: rgba.into_raw(),
@@ -36,8 +44,13 @@ fn main() -> eframe::Result<()> {
         .with_title("Rusto G102")
         .with_inner_size([initial_cfg.window_width, initial_cfg.window_height])
         .with_decorations(!initial_cfg.custom_title_bar)
+        .with_visible(!start_hidden)
+        .with_active(!start_hidden)
         .with_min_inner_size([860.0, 580.0])
         .with_app_id("com.rustog102.app");
+    if start_hidden {
+        viewport = viewport.with_position([-10000.0, -10000.0]);
+    }
     if let Some(icon) = icon_data {
         viewport = viewport.with_icon(std::sync::Arc::new(icon));
     }
@@ -50,6 +63,9 @@ fn main() -> eframe::Result<()> {
     eframe::run_native(
         "Rusto G102",
         options,
-        Box::new(|cc| Ok(Box::new(app::LogitechG102HubApp::new(cc)))),
+        Box::new(move |cc| {
+            let show_flag = instance_guard.start_listener(cc.egui_ctx.clone());
+            Ok(Box::new(app::LogitechG102HubApp::new(cc, show_flag, start_hidden)))
+        }),
     )
 }
