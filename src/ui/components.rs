@@ -13,40 +13,50 @@ const G102_WHITE_MASK_PNG: &[u8] = include_bytes!("../../assets/g102_white_mask.
 const G102_BLUE_MASK_PNG: &[u8] = include_bytes!("../../assets/g102_blue_mask.png");
 
 pub struct MouseTextures {
-    pub black: Option<TextureHandle>,
-    pub white: Option<TextureHandle>,
-    pub blue: Option<TextureHandle>,
-    pub black_mask: Option<TextureHandle>,
-    pub white_mask: Option<TextureHandle>,
-    pub blue_mask: Option<TextureHandle>,
+    loaded_color: Option<ShellColor>,
+    shell_tex: Option<TextureHandle>,
+    mask_tex: Option<TextureHandle>,
 }
 
 impl MouseTextures {
-    pub fn load(ctx: &egui::Context) -> Self {
+    pub fn empty() -> Self {
         Self {
-            black: decode_png_texture(ctx, "g102_black", G102_BLACK_PNG),
-            white: decode_png_texture(ctx, "g102_white", G102_WHITE_PNG),
-            blue: decode_png_texture(ctx, "g102_blue", G102_BLUE_PNG),
-            black_mask: decode_png_texture(ctx, "g102_black_mask", G102_BLACK_MASK_PNG),
-            white_mask: decode_png_texture(ctx, "g102_white_mask", G102_WHITE_MASK_PNG),
-            blue_mask: decode_png_texture(ctx, "g102_blue_mask", G102_BLUE_MASK_PNG),
+            loaded_color: None,
+            shell_tex: None,
+            mask_tex: None,
         }
     }
 
-    pub fn shell(&self, color: ShellColor) -> Option<&TextureHandle> {
-        match color {
-            ShellColor::Black => self.black.as_ref(),
-            ShellColor::White => self.white.as_ref(),
-            ShellColor::Blue => self.blue.as_ref(),
+    /// Loads only the active shell color (cuts texture RAM by ~66% while open).
+    pub fn ensure_loaded(&mut self, ctx: &egui::Context, color: ShellColor) {
+        if self.loaded_color == Some(color) && self.shell_tex.is_some() {
+            return;
+        }
+        let (name_s, bytes_s, name_m, bytes_m) = match color {
+            ShellColor::Black => ("g102_black", G102_BLACK_PNG, "g102_black_mask", G102_BLACK_MASK_PNG),
+            ShellColor::White => ("g102_white", G102_WHITE_PNG, "g102_white_mask", G102_WHITE_MASK_PNG),
+            ShellColor::Blue => ("g102_blue", G102_BLUE_PNG, "g102_blue_mask", G102_BLUE_MASK_PNG),
+        };
+        self.shell_tex = decode_png_texture(ctx, name_s, bytes_s);
+        self.mask_tex = decode_png_texture(ctx, name_m, bytes_m);
+        self.loaded_color = Some(color);
+    }
+
+    /// Frees decoded mouse textures completely while hidden in the system tray.
+    pub fn clear(&mut self) {
+        if self.loaded_color.is_some() || self.shell_tex.is_some() || self.mask_tex.is_some() {
+            self.loaded_color = None;
+            self.shell_tex = None;
+            self.mask_tex = None;
         }
     }
 
-    pub fn mask(&self, color: ShellColor) -> Option<&TextureHandle> {
-        match color {
-            ShellColor::Black => self.black_mask.as_ref(),
-            ShellColor::White => self.white_mask.as_ref(),
-            ShellColor::Blue => self.blue_mask.as_ref(),
-        }
+    pub fn shell(&self, _color: ShellColor) -> Option<&TextureHandle> {
+        self.shell_tex.as_ref()
+    }
+
+    pub fn mask(&self, _color: ShellColor) -> Option<&TextureHandle> {
+        self.mask_tex.as_ref()
     }
 }
 

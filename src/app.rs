@@ -179,7 +179,7 @@ pub struct LogitechG102HubApp {
 impl LogitechG102HubApp {
     pub fn new(cc: &eframe::CreationContext<'_>, single_instance_show: std::sync::Arc<std::sync::atomic::AtomicBool>, start_hidden: bool) -> Self {
         setup_windows_fonts(&cc.egui_ctx);
-        let textures = MouseTextures::load(&cc.egui_ctx);
+        let textures = MouseTextures::empty();
         let app_logo = image::load_from_memory(include_bytes!("../assets/rusto_g102_logo.png"))
             .ok()
             .map(|img| {
@@ -291,7 +291,14 @@ impl LogitechG102HubApp {
         let last_custom_title_bar = cfg.custom_title_bar;
         Self {
             cfg,
-            active_page: Page::Dashboard,
+            active_page: match std::env::args()
+                .find_map(|a| a.strip_prefix("--page=").map(str::to_string))
+                .as_deref()
+            {
+                Some("settings") => Page::Settings,
+                Some("tuning") => Page::DeviceTuning,
+                _ => Page::Dashboard,
+            },
             page_transition_time: Instant::now(),
             textures,
             app_logo,
@@ -548,6 +555,23 @@ impl LogitechG102HubApp {
         }
     }
 
+    fn handoff_to_daemon(&mut self, ctx: &egui::Context) {
+        let cur = ctx.screen_rect();
+        let w = (cur.width() * self.cfg.ui_scale).round();
+        let h = (cur.height() * self.cfg.ui_scale).round();
+        if w >= 860.0 && h >= 580.0 {
+            self.cfg.window_width = w;
+            self.cfg.window_height = h;
+        }
+        let _ = self.cfg.save();
+        if let Some(worker) = self.worker.take() {
+            worker.release_and_shutdown();
+        }
+        crate::system::daemon::spawn_daemon_handoff();
+        self.allow_exit = true;
+        ctx.send_viewport_cmd(ViewportCommand::Close);
+    }
+
     fn request_full_exit(&mut self, ctx: &egui::Context) {
         let cur = ctx.screen_rect();
         let w = (cur.width() * self.cfg.ui_scale).round();
@@ -601,14 +625,7 @@ impl eframe::App for LogitechG102HubApp {
         self.pump_background_events(ctx);
 
         if ctx.input(|i| i.viewport().close_requested()) && !self.allow_exit {
-            if self.pending_win_save_at.take().is_some() {
-                self.save_config();
-            }
-            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
-            if let Some(w) = self.worker.as_ref() {
-                w.window_hidden.store(true, Ordering::Relaxed);
-            }
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+            self.handoff_to_daemon(ctx);
         }
 
         let desired_zoom = self.cfg.ui_scale.clamp(0.75, 1.5);
@@ -616,6 +633,19 @@ impl eframe::App for LogitechG102HubApp {
             ctx.set_zoom_factor(desired_zoom);
         }
         let p = apply_theme(ctx, self.cfg.theme);
+
+        let is_hidden = self
+            .worker
+            .as_ref()
+            .map(|w| w.window_hidden.load(Ordering::Relaxed))
+            .unwrap_or(false);
+        if is_hidden {
+            // Free decoded preview textures and pause UI repaints completely while in system tray.
+            self.textures.clear();
+            return;
+        }
+        self.textures
+            .ensure_loaded(ctx, self.cfg.effective_shell_color());
 
         let rgb_animating = self.active_page == Page::DeviceTuning
             || (self.active_page == Page::Dashboard && self.cfg.rgb.enabled);
@@ -789,13 +819,7 @@ impl eframe::App for LogitechG102HubApp {
                             st_x,
                         );
                         if close_resp.clicked() {
-                            if self.pending_win_save_at.take().is_some() {
-                                self.save_config();
-                            }
-                            if let Some(w) = self.worker.as_ref() {
-                w.window_hidden.store(true, Ordering::Relaxed);
-            }
-            ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+                            self.handoff_to_daemon(ctx);
                         }
                     });
                 });

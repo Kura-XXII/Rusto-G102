@@ -18,8 +18,14 @@ fn main() -> eframe::Result<()> {
         .with_target(false)
         .try_init();
 
-    let is_restarting = std::env::args().any(|a| a == "--restarting");
-    let start_hidden = std::env::args().any(|a| a == "--startup");
+    let args: Vec<String> = std::env::args().collect();
+    let is_restarting = args.iter().any(|a| a == "--restarting");
+    let run_daemon = args.iter().any(|a| a == "--daemon" || a == "--startup");
+    if run_daemon {
+        crate::system::daemon::run_headless(is_restarting);
+        return Ok(());
+    }
+    let start_hidden = false;
     let Some(instance_guard) = crate::system::single_instance::acquire(is_restarting) else {
         crate::system::logger::log_line("INFO", "Another instance of Rusto G102 is already running; focusing existing window.");
         return Ok(());
