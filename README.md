@@ -1,115 +1,170 @@
 <p align="center">
-  <strong>by KuraXXI</strong>
-</p>
-
-<p align="center">
-  <img src="https://raw.githubusercontent.com/Kura-XXII/Rusto-G102/main/assets/rusto_g102_logo.png" alt="Rusto G102" width="116" height="116" />
+  <img src="https://raw.githubusercontent.com/Kura-XXII/Rusto-G102/main/assets/rusto_g102_logo.png" alt="Rusto G102 logo" width="112" />
 </p>
 
 <h1 align="center">Rusto G102</h1>
 
 <p align="center">
-  <strong>Logitech G102 LIGHTSYNC control; a lightweight, open-source alternative to G HUB, rebuilt in pure Rust.</strong><br />
-  RGB lighting, DPI presets, polling rate, physical DPI button notifications, system tray, and auto-updates<br />
-  in a fast native desktop app written entirely in Rust. Lightweight, offline-first, and yours.
+  <strong>A lightweight desktop app for controlling the Logitech G102 LIGHTSYNC.</strong><br />
+  Adjust RGB lighting, DPI and polling rate without needing Logitech G HUB.
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/100%25-Rust-orange?style=flat-square&logo=rust&logoColor=white" alt="100% Rust" />
-  <img src="https://img.shields.io/badge/Windows%20%C2%B7%20Linux-native-0078D4?style=flat-square" alt="Windows & Linux native" />
-  <img src="https://img.shields.io/badge/license-MIT-555555?style=flat-square" alt="MIT License" />
-  <img src="https://img.shields.io/badge/status-0.1.0--beta.1-E5A00D?style=flat-square" alt="Status beta" />
+  <img src="https://img.shields.io/badge/Rust-100%25-orange?style=flat-square&logo=rust&logoColor=white" alt="Written in Rust" />
+  <img src="https://img.shields.io/badge/platform-Windows%20%7C%20Linux-0078D4?style=flat-square" alt="Windows and Linux" />
+  <img src="https://img.shields.io/badge/license-MIT-555555?style=flat-square" alt="MIT license" />
+  <img src="https://img.shields.io/badge/version-0.1.0--beta.1-E5A00D?style=flat-square" alt="Version 0.1.0 beta 1" />
 </p>
 
+<p align="center">Created by <strong>KuraXXI</strong></p>
+
 <p align="center">
-  <a href="https://github.com/Kura-XXII/Rusto-G102/releases">Releases</a> ·
-  <a href="https://github.com/Kura-XXII/Rusto-G102/issues">Report a Bug</a> ·
-  <a href="https://github.com/Kura-XXII/Rusto-G102">GitHub</a>
+  <a href="https://github.com/Kura-XXII/Rusto-G102/releases">Download</a> ·
+  <a href="https://github.com/Kura-XXII/Rusto-G102/issues">Report an issue</a> ·
+  <a href="https://github.com/Kura-XXII/Rusto-G102">Source code</a>
 </p>
 
 ---
 
+## About
+
+Rusto G102 is an open-source desktop application made for the Logitech G102 LIGHTSYNC mouse. It gives you quick access to the mouse settings you use most, with a simple interface and no need to keep G HUB running.
+
+The app is written in Rust and is available for Windows and Linux. It communicates with the mouse through the HID++ protocol.
+
+> **Note:** This project is currently in beta. Some features may not work as expected, and bugs are possible. Feedback and bug reports are welcome.
+
 ## Features
 
-- **Dashboard & Hardware Telemetry** — Live status badges (*Connected*, *Disconnected*, *Incompatible Mouse*, *G HUB Detected*), firmware version, USB VID/PID, HID++ device index, sensor DPI range & step, min/max response time (`1 ms`–`8 ms`), max polling rate (`1000 Hz`), physical buttons count, and full list of detected HID++ features.
-- **LIGHTSYNC RGB Control (`0x8071`)** — Toggle switch + **Off**, **Static Color**, **Breathing**, **Color Cycle**, and **Color Wave** with color picker, **Custom Color Code** (HEX), **R / G / B** sliders, **Brightness** (`1–100%`), and **Speed Period** (`1000–8000 ms`). Includes a real-time **Live Preview** with transparent G102 shell cutouts.
-- **DPI Tuning (`0x2201`)** — Up to **6 custom DPI presets** (`DPI 1`–`DPI 6`), **+ Add DPI** modal dialog with live slider, **Set Default** / **Remove**, and automatic UI selection sync when pressing the physical DPI button (`0x8110`).
-- **Polling Rate (`0x8060`)** — Hardware-accurate **125 / 250 / 500 / 1000 Hz** switching (USB Full-Speed integer millisecond limits: `8 / 4 / 2 / 1 ms`).
-- **Modern Fluent 2 UI** — **Dark Mode & Light Mode**, **Scale** (`75% / 100% / 125% / 150%`), **Custom Mouse Color** (`Black / White / Blue`, locked when disconnected), optional frameless **Custom Title Bar** (*Experimental*, floating circular controls + edge resize), smooth hover/press/page animations, auto-hiding floating scrollbar, keyboard **Up/Down** scrolling, and persistent window size.
-- **System Tray & Smart Notifications (Windows & Linux)** — Minimizes cleanly to the system tray with quick links (**Open Rusto G102**, **Dashboard**, **Device Tuning**, **Settings**, **Exit Application**). Desktop DPI notifications trigger **only** when pressing the physical DPI button while the app is minimized to the tray.
-- **G HUB Conflict Detection & Safe Reset** — Detects and politely closes Logitech G HUB on Windows to prevent unstable settings. **Reset** clears only mouse customisations (restoring default *Color Cycle* RGB, `400/800/1600/3200` DPI, and `1000 Hz`), leaving all app preferences untouched. Includes an **Exit** confirmation dialog.
-- **Auto-Updater** — Pure-Rust GitHub Releases updater (`ureq`) that checks automatically on startup, respects **Get pre-release updates** (beta vs. latest stable SemVer), prompts with a **Later / Download** modal, shows a live **progress bar & percentage** in **Settings → About**, and automatically replaces & restarts the app.
+- **Device dashboard** — Check whether your mouse is connected, view its firmware and USB details, and see the detected hardware features.
+- **RGB lighting** — Turn the lighting off or choose Static Color, Breathing, Color Cycle or Color Wave. Adjust the color, brightness and effect speed, with a live preview.
+- **DPI settings** — Create and manage up to six DPI presets. Set a default preset and keep the app's selection in sync when you use the mouse's physical DPI button.
+- **Polling rate** — Choose between 125, 250, 500 and 1000 Hz.
+- **Appearance** — Switch between dark and light themes, adjust the app scale, and choose the mouse color shown in the interface.
+- **System tray** — Keep the app running in the background and open its main sections from the tray menu.
+- **DPI notifications** — On supported systems, get a desktop notification when you press the physical DPI button while the app is minimized to the tray.
+- **G HUB detection** — On Windows, the app can detect Logitech G HUB and close it to help avoid conflicts while changing mouse settings.
+- **Reset mouse settings** — Restore the default mouse lighting, DPI presets and polling rate without resetting your app preferences.
+- **Automatic updates** — Check GitHub Releases for updates and install available versions from the app. You can choose whether to receive pre-release versions.
 
-## Supported Hardware
+## Supported mouse models
 
-| Model | USB VID:PID | Status |
-| :--- | :--- | :--- |
-| **Logitech G102 LIGHTSYNC** | `0x046D:0xC092` | Supported |
-| **Logitech G102 LIGHTSYNC** | `0x046D:0xC093` | Supported |
+| Mouse | USB Vendor ID | USB Product ID | Support |
+| --- | --- | --- | --- |
+| Logitech G102 LIGHTSYNC | `046D` | `C092` | Supported |
+| Logitech G102 LIGHTSYNC | `046D` | `C093` | Supported |
 
-*(Laptop touchpads are ignored; other mice are safely detected and flagged as incompatible. Device Tuning, Reset, and Custom Mouse Color lock automatically when no G102 is connected.)*
+Other mice may be detected, but they are not supported for configuration. Laptop touchpads are ignored. Mouse controls are unavailable when a supported G102 is not connected.
 
-## HID++ Protocol Coverage
+## Requirements
 
-| Feature ID | Name | Usage in Rusto G102 |
-| :--- | :--- | :--- |
-| `0x8100` | OnboardProfiles | Switches to volatile Host Mode (`0x02`) for live RGB/polling control; restores onboard mode on exit |
-| `0x8071` | RGBEffects | Effect discovery, software-control prelude (`fn 5`), and live lighting (`fn 1`: Static, Breathing, Cycle, Wave) |
-| `0x2201` | AdjustableDPI | Reads sensor range/step and active DPI; sets DPI live |
-| `0x8060` | AdjustableReportRate | Reads supported rate bitmask and gets/sets 125 / 250 / 500 / 1000 Hz |
-| `0x8110` | MouseButtonSpy | Listens for physical DPI button presses (`0x0020`) in the background |
+- A supported Logitech G102 LIGHTSYNC mouse.
+- Windows or Linux.
+- For building from source: the Rust toolchain and the system dependencies listed below.
 
-## Build from Source
+## Run from source
 
-Requires [Rust](https://rustup.rs/).
+Install Rust with [rustup](https://rustup.rs/), then clone the repository and run the app:
 
 ```bash
-git clone [https://github.com/Kura-XXII/Rusto-G102.git](https://github.com/Kura-XXII/Rusto-G102.git)
+git clone https://github.com/Kura-XXII/Rusto-G102.git
 cd Rusto-G102
 cargo run --release
 ```
 
-On **Linux (Ubuntu / Mint)**, install system dependencies if needed:
+### Linux dependencies
+
+On Ubuntu, Debian or Linux Mint, install the required system packages:
 
 ```bash
+sudo apt update
 sudo apt install libudev-dev libhidapi-dev libgtk-3-dev libayatana-appindicator3-dev
 ```
 
-### Linux USB Permissions (`udev`)
+### Linux USB permissions
 
-If your G102 is not accessible without `sudo`, add a udev rule:
+If the app cannot access your G102, you may need to add a udev rule. The following rules cover both supported product IDs:
 
 ```bash
-echo 'SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c092", MODE="0666"' | sudo tee /etc/udev/rules.d/99-rusto-g102.rules
-sudo udevadm control --reload-rules && sudo udevadm trigger
+sudo tee /etc/udev/rules.d/99-rusto-g102.rules > /dev/null <<'UDEV_RULES'
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c092", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="046d", ATTRS{idProduct}=="c093", MODE="0660", TAG+="uaccess"
+UDEV_RULES
+sudo udevadm control --reload-rules
+sudo udevadm trigger
 ```
 
-## Packaging
+Unplug and reconnect the mouse after applying the rule. If access still fails, check your distribution's udev and user-session permissions.
 
-- **Debian / Ubuntu / Linux Mint (`.deb`)**:
-  ```bash
-  cargo install cargo-deb
-  cargo deb
-  ```
-- **Windows (`.exe`, cross-compiled from Linux)**:
-  ```bash
-  sudo apt install gcc-mingw-w64-x86-64
-  rustup target add x86_64-pc-windows-gnu
-  cargo build --release --target x86_64-pc-windows-gnu
-  ```
-- **AppImage (Linux)**: Build the release binary into `AppDir/`, include `AppRun`, `rusto_g102.desktop`, and `assets/rusto_g102_logo.png`, then run:
-  ```bash
-  ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run AppDir Rusto-G102-x86_64.AppImage
-  ```
+## Build packages
 
-## Configuration & Logs
+### Debian, Ubuntu and Linux Mint
 
-- **Linux config**: `~/.config/logitechg102hub/config.json`
-- **Windows config**: `%APPDATA%\LogitechG102Hub\LogitechG102Hub\config\config.json`
-- **Log file**: `logitech_g102_hub.log` (created in the working directory)
+Install `cargo-deb` and build the package:
 
-## Credits & Disclaimer
+```bash
+cargo install cargo-deb
+cargo deb
+```
 
-Created by **KuraXXI**. Built with `eframe`/`egui`, `hidapi`, `tray-icon`, `notify-rust`, `winrt-notification`, `image`, `serde`, and `ureq`.
+### Windows executable from Linux
 
-> **Rusto G102** is an unofficial open-source project and is not affiliated with or endorsed by Logitech. Logitech, G HUB, LIGHTSYNC, and G102 are trademarks of their respective owners.
+To cross-compile a Windows build from a Debian-based Linux system:
+
+```bash
+sudo apt install gcc-mingw-w64-x86-64
+rustup target add x86_64-pc-windows-gnu
+cargo build --release --target x86_64-pc-windows-gnu
+```
+
+### AppImage
+
+To create an AppImage, prepare an `AppDir` containing the release binary, `AppRun`, `rusto_g102.desktop` and `assets/rusto_g102_logo.png`. Then run `appimagetool`:
+
+```bash
+ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run AppDir Rusto-G102-x86_64.AppImage
+```
+
+## Configuration and logs
+
+Rusto G102 stores its settings in the following locations:
+
+| Platform | Configuration file |
+| --- | --- |
+| Linux | `~/.config/logitechg102hub/config.json` |
+| Windows | `%APPDATA%\LogitechG102Hub\LogitechG102Hub\config\config.json` |
+
+The log file is named `logitech_g102_hub.log` and is created in the app's working directory.
+
+## HID++ features used
+
+The app uses these HID++ feature IDs to communicate with the mouse:
+
+| Feature ID | Feature | Purpose |
+| --- | --- | --- |
+| `0x8100` | OnboardProfiles | Switches to host mode while the app controls the mouse, then restores onboard mode when the app exits. |
+| `0x8071` | RGBEffects | Detects available lighting effects and controls RGB lighting. |
+| `0x2201` | AdjustableDPI | Reads the sensor's DPI range and step, and changes the active DPI. |
+| `0x8060` | AdjustableReportRate | Reads and changes the polling rate. |
+| `0x8110` | MouseButtonSpy | Detects presses of the physical DPI button. |
+
+## Built with
+
+- [Rust](https://www.rust-lang.org/)
+- [egui / eframe](https://github.com/emilk/egui) for the user interface
+- [hidapi](https://github.com/libusb/hidapi) for mouse communication
+- [tray-icon](https://github.com/tauri-apps/tray-icon) for the system tray
+- [serde](https://serde.rs/) for configuration data
+- [ureq](https://github.com/algesten/ureq) for update checks and downloads
+
+## Contributing and bug reports
+
+Found a bug or have an idea? Open an issue on the [GitHub Issues page](https://github.com/Kura-XXII/Rusto-G102/issues). When reporting a bug, include your operating system, mouse model and a short description of what happened. Do not share personal information or sensitive files in an issue.
+
+## Credits and disclaimer
+
+Made by **KuraXXI**.
+
+Rusto G102 is an independent, unofficial project. It is not affiliated with, sponsored by or endorsed by Logitech. Logitech, G HUB, LIGHTSYNC and G102 are trademarks of their respective owners.
+
+This project is provided under the [MIT License](LICENSE).
