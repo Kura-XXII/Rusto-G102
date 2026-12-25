@@ -77,19 +77,12 @@ pub fn render(
         ui.vertical(|ui| {
             ui.set_width((ui.available_width() - 220.0).max(320.0));
             card(ui, p, |ui| {
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("RGB Lighting")
-                            .size(16.0)
-                            .strong()
-                            .color(p.text_primary),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if toggle_switch(ui, p, &mut rgb.enabled).changed() {
-                            changed = true;
-                        }
-                    });
-                });
+                ui.label(
+                    RichText::new("RGB Lighting")
+                        .size(16.0)
+                        .strong()
+                        .color(p.text_primary),
+                );
 
                 ui.add_space(14.0);
                 ui.label(RichText::new("LIGHTING EFFECT").size(11.0).color(p.text_secondary));
@@ -101,15 +94,16 @@ pub fn render(
                         let resp = ui.selectable_label(selected, RichText::new(ef.label()).strong());
                         if resp.clicked() && !selected {
                             rgb.effect = ef;
+                            rgb.enabled = ef != RgbEffectKind::Off;
                             changed = true;
                         }
                     }
                 });
 
-                ui.add_space(14.0);
                 let supports_color =
                     matches!(rgb.effect, RgbEffectKind::Static | RgbEffectKind::Breathing);
-                ui.add_enabled_ui(rgb.enabled && supports_color, |ui| {
+                if rgb.enabled && supports_color {
+                    ui.add_space(14.0);
                     ui.label(RichText::new("COLOR").size(11.0).color(p.text_secondary));
                     ui.add_space(4.0);
                     let mut color = [rgb.r, rgb.g, rgb.b];
@@ -150,10 +144,10 @@ pub fn render(
                             changed = true;
                         }
                     });
-                });
+                }
 
-                ui.add_space(14.0);
-                ui.add_enabled_ui(rgb.enabled && rgb.effect != RgbEffectKind::Off, |ui| {
+                if rgb.enabled && rgb.effect != RgbEffectKind::Off {
+                    ui.add_space(14.0);
                     ui.label(
                         RichText::new(format!("BRIGHTNESS · {}%", rgb.brightness))
                             .size(11.0)
@@ -187,7 +181,7 @@ pub fn render(
                             changed = true;
                         }
                     }
-                });
+                }
 
                 if !dev.rgb_zones.is_empty() {
                     ui.add_space(12.0);

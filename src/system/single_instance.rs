@@ -7,6 +7,38 @@ use std::time::{Duration, Instant};
 
 const INSTANCE_ADDR: &str = "127.0.0.1:47102";
 
+/// egui may not process viewport commands while minimized, so ask Windows directly.
+#[cfg(windows)]
+pub fn restore_window() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        FindWindowW, IsIconic, SetForegroundWindow, ShowWindow, SW_RESTORE, SW_SHOW,
+    };
+    let title: Vec<u16> = "Rusto G102\0".encode_utf16().collect();
+    unsafe {
+        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+        if !hwnd.is_null() {
+            ShowWindow(hwnd, SW_SHOW);
+            if IsIconic(hwnd) != 0 {
+                ShowWindow(hwnd, SW_RESTORE);
+            }
+            SetForegroundWindow(hwnd);
+        }
+    }
+}
+
+/// Immediately hides the native Windows HWND before blocking worker shutdown so closing never freezes.
+#[cfg(windows)]
+pub fn hide_window_now() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, ShowWindow, SW_HIDE};
+    let title: Vec<u16> = "Rusto G102\0".encode_utf16().collect();
+    unsafe {
+        let hwnd = FindWindowW(std::ptr::null(), title.as_ptr());
+        if !hwnd.is_null() {
+            ShowWindow(hwnd, SW_HIDE);
+        }
+    }
+}
+
 pub struct SingleInstanceGuard {
     listener: TcpListener,
     pub show_requested: Arc<AtomicBool>,
@@ -33,7 +65,7 @@ pub fn acquire(wait_for_restart: bool) -> Option<SingleInstanceGuard> {
             }
             Err(_) => {
                 if wait_for_restart && Instant::now() < deadline {
-                    thread::sleep(Duration::from_millis(120));
+                    thread::sleep(Duration::from_millis(20));
                     continue;
                 }
                 // Signal the existing running instance to restore and focus its window.
@@ -67,6 +99,8 @@ impl SingleInstanceGuard {
                                 ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Minimized(false));
                                 ctx.send_viewport_cmd(eframe::egui::ViewportCommand::Focus);
                                 ctx.request_repaint();
+                                #[cfg(windows)]
+                                restore_window();
                             }
                         }
                     }

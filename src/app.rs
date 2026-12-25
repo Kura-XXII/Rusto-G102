@@ -173,7 +173,7 @@ pub struct LogitechG102HubApp {
     show_add_dpi_modal: bool,
     add_dpi_draft: u16,
     pending_win_save_at: Option<Instant>,
-    last_custom_title_bar: bool,
+    last_theme: crate::config::ThemeMode,
 }
 
 impl LogitechG102HubApp {
@@ -198,9 +198,10 @@ impl LogitechG102HubApp {
             active_dpi: cfg.active_dpi,
             polling_rate_hz: cfg.polling_rate_hz,
             notifications_enabled: cfg.notifications_enabled,
+            ghub_auto_close: cfg.ghub_auto_close,
             rgb: cfg.rgb.clone(),
         };
-        let worker = HardwareWorkerHandle::spawn(initial_prefs, start_hidden);
+        let worker = HardwareWorkerHandle::spawn(initial_prefs, start_hidden, false);
         let (update_tx, update_rx): (Sender<UpdateEvent>, Receiver<UpdateEvent>) =
             crossbeam_channel::unbounded();
         // Automatically check GitHub for updates on startup (respects pre-release toggle).
@@ -213,6 +214,7 @@ impl LogitechG102HubApp {
 
         #[cfg(windows)]
         let (tray_obj, tray_rx) = {
+            crate::system::tray::apply_windows_menu_theme(cfg.theme);
             let tray = AppTray::try_create();
             let rx = if let Some(t) = tray.as_ref() {
                 let (tx, rx): (Sender<TrayAction>, Receiver<TrayAction>) =
@@ -251,10 +253,11 @@ impl LogitechG102HubApp {
                                     ctx_clone.send_viewport_cmd(ViewportCommand::Visible(true));
                                     ctx_clone.send_viewport_cmd(ViewportCommand::Focus);
                                     ctx_clone.request_repaint();
+                                    crate::system::single_instance::restore_window();
                                 }
                             }
                         }
-                        if let Ok(event) = tray_icon::TrayIconEvent::receiver().try_recv() {
+                        while let Ok(event) = tray_icon::TrayIconEvent::receiver().try_recv() {
                             if let tray_icon::TrayIconEvent::Click {
                                 button: tray_icon::MouseButton::Left,
                                 button_state: tray_icon::MouseButtonState::Up,
@@ -265,6 +268,7 @@ impl LogitechG102HubApp {
                                 ctx_clone.send_viewport_cmd(ViewportCommand::Visible(true));
                                 ctx_clone.send_viewport_cmd(ViewportCommand::Focus);
                                 ctx_clone.request_repaint();
+                                crate::system::single_instance::restore_window();
                             }
                         }
                         std::thread::sleep(Duration::from_millis(80));
@@ -288,7 +292,7 @@ impl LogitechG102HubApp {
         #[cfg(not(any(windows, target_os = "linux")))]
         let tray_rx: Option<Receiver<TrayAction>> = None;
 
-        let last_custom_title_bar = cfg.custom_title_bar;
+        let last_theme = cfg.theme;
         Self {
             cfg,
             active_page: match std::env::args()
@@ -328,7 +332,7 @@ impl LogitechG102HubApp {
             show_add_dpi_modal: false,
             add_dpi_draft: 1600,
             pending_win_save_at: None,
-            last_custom_title_bar,
+            last_theme,
         }
     }
 
@@ -344,6 +348,7 @@ impl LogitechG102HubApp {
             active_dpi: self.cfg.active_dpi,
             polling_rate_hz: self.cfg.polling_rate_hz,
             notifications_enabled: self.cfg.notifications_enabled,
+            ghub_auto_close: self.cfg.ghub_auto_close,
             rgb: self.cfg.rgb.clone(),
         }));
     }
@@ -396,7 +401,10 @@ impl LogitechG102HubApp {
                     if let Some(dev) = self.caps.as_mut() {
                         dev.current_dpi = Some(dpi);
                     }
-                    self.cfg.active_dpi = dpi;
+                    if self.cfg.active_dpi != dpi {
+                        self.cfg.active_dpi = dpi;
+                        let _ = self.cfg.save();
+                    }
                     if let Some(idx) = self.cfg.dpi_speeds.iter().position(|&d| d == dpi) {
                         self.selected_speed_idx = idx;
                     }
@@ -556,6 +564,13 @@ impl LogitechG102HubApp {
     }
 
     fn handoff_to_daemon(&mut self, ctx: &egui::Context) {
+        // Hide the window immediately BEFORE blocking on worker shutdown.
+        // On Windows we call ShowWindow(SW_HIDE) directly so it doesn't collide with ViewportCommand::Close.
+        #[cfg(windows)]
+        crate::system::single_instance::hide_window_now();
+        #[cfg(not(windows))]
+        ctx.send_viewport_cmd(ViewportCommand::Visible(false));
+
         let cur = ctx.screen_rect();
         let w = (cur.width() * self.cfg.ui_scale).round();
         let h = (cur.height() * self.cfg.ui_scale).round();
@@ -565,10 +580,21 @@ impl LogitechG102HubApp {
         }
         let _ = self.cfg.save();
         if let Some(worker) = self.worker.take() {
-            worker.release_and_shutdown();
+            worker.handoff_shutdown();
+        }
+        #[cfg(windows)]
+        {
+            self._tray.take();
         }
         crate::system::daemon::spawn_daemon_handoff();
         self.allow_exit = true;
+        #[cfg(windows)]
+        {
+            // Everything is saved, worker is cleanly stopped, tray is dropped, and daemon is spawned.
+            // Exit immediately so winit/eframe never lingers hidden holding port 47102.
+            std::process::exit(0);
+        }
+        #[cfg(not(windows))]
         ctx.send_viewport_cmd(ViewportCommand::Close);
     }
 
@@ -633,6 +659,11 @@ impl eframe::App for LogitechG102HubApp {
             ctx.set_zoom_factor(desired_zoom);
         }
         let p = apply_theme(ctx, self.cfg.theme);
+        if self.cfg.theme != self.last_theme {
+            self.last_theme = self.cfg.theme;
+            #[cfg(windows)]
+            crate::system::tray::apply_windows_menu_theme(self.cfg.theme);
+        }
 
         let is_hidden = self
             .worker
@@ -652,12 +683,9 @@ impl eframe::App for LogitechG102HubApp {
         let repaint_ms = if rgb_animating { 33 } else { 150 };
         ctx.request_repaint_after(Duration::from_millis(repaint_ms));
 
-        if self.cfg.custom_title_bar != self.last_custom_title_bar {
-            self.last_custom_title_bar = self.cfg.custom_title_bar;
-            ctx.send_viewport_cmd(ViewportCommand::Decorations(!self.cfg.custom_title_bar));
-        }
+        self.cfg.custom_title_bar = true;
 
-        if self.cfg.custom_title_bar {
+        {
             let is_maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
             let screen = ctx.screen_rect();
 

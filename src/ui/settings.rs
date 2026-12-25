@@ -168,41 +168,6 @@ fn render_preferences(
 
         draw_divider(ui);
 
-        // Custom Title Bar
-        ui.horizontal(|ui| {
-            ui.vertical(|ui| {
-                ui.set_max_width((ui.available_width() - 80.0).max(180.0));
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("Custom Window Bar")
-                            .size(14.0)
-                            .strong()
-                            .color(p.text_primary),
-                    );
-                    status_pill_pulse(
-                        ui,
-                        "Experimental",
-                        p.warning,
-                        Color32::from_rgba_unmultiplied(252, 225, 0, 28),
-                    );
-                });
-                ui.label(
-                    RichText::new(
-                        "Use custom window controls instead of the system title bar. Restart the app if the old border remains.",
-                    )
-                    .size(12.0)
-                    .color(p.text_secondary),
-                );
-            });
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if toggle_switch(ui, p, &mut cfg.custom_title_bar).changed() {
-                    act.config_changed = true;
-                }
-            });
-        });
-
-        draw_divider(ui);
-
         // Scale
         ui.horizontal(|ui| {
             ui.vertical(|ui| {
@@ -333,6 +298,28 @@ fn render_preferences(
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if toggle_switch(ui, p, &mut cfg.notifications_enabled).changed() {
+                    act.config_changed = true;
+                }
+            });
+        });
+
+        ui.add_space(10.0);
+        ui.horizontal(|ui| {
+            ui.vertical(|ui| {
+                ui.set_max_width((ui.available_width() - 80.0).max(200.0));
+                ui.label(
+                    RichText::new("Close G HUB automatically")
+                        .strong()
+                        .color(p.text_primary),
+                );
+                ui.label(
+                    RichText::new("Close Logitech G HUB when it is running, to prevent conflicts.")
+                        .size(12.0)
+                        .color(p.text_secondary),
+                );
+            });
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                if toggle_switch(ui, p, &mut cfg.ghub_auto_close).changed() {
                     act.config_changed = true;
                 }
             });

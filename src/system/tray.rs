@@ -46,6 +46,7 @@ impl AppTray {
 
         let tray = TrayIconBuilder::new()
             .with_menu(Box::new(menu))
+            .with_menu_on_left_click(false)
             .with_tooltip("Rusto G102")
             .with_icon(icon)
             .build()
@@ -151,4 +152,44 @@ pub fn spawn_linux_tray(
             let _keep_alive = tray;
             gtk::main();
         });
+}
+
+/// Applies the selected Dark/Light theme to native Win32 popup menus (system tray)
+/// so both background colors and hover highlights match the app theme on Windows 10/11.
+#[cfg(windows)]
+pub fn apply_windows_menu_theme(mode: crate::config::ThemeMode) {
+    use crate::config::ThemeMode;
+    use crate::ui::theme::resolve_theme_mode;
+
+    type SetPreferredAppModeFn = unsafe extern "system" fn(i32) -> i32;
+    type FlushMenuThemesFn = unsafe extern "system" fn();
+
+    extern "system" {
+        fn LoadLibraryA(lp_lib_file_name: *const u8) -> isize;
+        fn GetProcAddress(h_module: isize, lp_proc_name: *const u8) -> *const core::ffi::c_void;
+    }
+
+    // uxtheme.dll PreferredAppMode: 0=Default, 1=AllowDark, 2=ForceDark, 3=ForceLight
+    let app_mode = match resolve_theme_mode(mode) {
+        ThemeMode::Dark => 2,
+        ThemeMode::Light => 3,
+        ThemeMode::System => 1,
+    };
+
+    unsafe {
+        let uxtheme = LoadLibraryA(b"uxtheme.dll\0".as_ptr());
+        if uxtheme == 0 {
+            return;
+        }
+        let set_mode = GetProcAddress(uxtheme, 135usize as *const u8);
+        if !set_mode.is_null() {
+            let f: SetPreferredAppModeFn = std::mem::transmute(set_mode);
+            let _ = f(app_mode);
+        }
+        let flush = GetProcAddress(uxtheme, 136usize as *const u8);
+        if !flush.is_null() {
+            let f: FlushMenuThemesFn = std::mem::transmute(flush);
+            f();
+        }
+    }
 }

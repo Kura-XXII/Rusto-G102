@@ -306,7 +306,7 @@ pub fn spawn_update_download(info: UpdateInfo, current_version: &'static str, tx
             let mut file = match File::create(&new_path) {
                 Ok(f) => f,
                 Err(e) => {
-                    let msg = format!("Could not create temp file: {e}");
+                    let msg = format!("Could not create the update file (is the app folder writable?): {e}");
                     log_error(&msg);
                     let _ = tx.send(UpdateEvent::DownloadFailed(msg));
                     return;
@@ -348,6 +348,16 @@ pub fn spawn_update_download(info: UpdateInfo, current_version: &'static str, tx
                 }
             }
             drop(file);
+
+            if let Some(expected) = info.expected_size {
+                if downloaded != expected {
+                    let _ = std::fs::remove_file(&new_path);
+                    let msg = format!("Incomplete download ({downloaded} of {expected} bytes).");
+                    log_error(&msg);
+                    let _ = tx.send(UpdateEvent::DownloadFailed(msg));
+                    return;
+                }
+            }
 
             if let Err(e) = install_update(kind, &target_path, &new_path) {
                 log_error(&format!("Failed to install update: {e}"));
@@ -415,10 +425,13 @@ fn install_update(_kind: InstallKind, current_exe: &PathBuf, new_path: &PathBuf)
     let target = current_exe.to_string_lossy().replace('\'', "''");
     let source = new_path.to_string_lossy().replace('\'', "''");
     let script = format!(
-        "Start-Sleep -Milliseconds 700; Move-Item -Force '{}' '{}'; Start-Process '{}' -ArgumentList '--restarting'",
+        "for ($i = 0; $i -lt 40; $i++) {{ Start-Sleep -Milliseconds 500; try {{ Move-Item -Force -LiteralPath '{}' -Destination '{}' -ErrorAction Stop; break }} catch {{}} }}; Start-Process -FilePath '{}' -ArgumentList '--restarting'",
         source, target, target
     );
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
     Command::new("powershell")
+        .creation_flags(CREATE_NO_WINDOW)
         .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
         .spawn()
         .map_err(|e| format!("relaunch helper failed: {e}"))?;

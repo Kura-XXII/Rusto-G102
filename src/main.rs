@@ -20,9 +20,10 @@ fn main() -> eframe::Result<()> {
 
     let args: Vec<String> = std::env::args().collect();
     let is_restarting = args.iter().any(|a| a == "--restarting");
+    let is_startup_login = args.iter().any(|a| a == "--startup");
     let run_daemon = args.iter().any(|a| a == "--daemon" || a == "--startup");
     if run_daemon {
-        crate::system::daemon::run_headless(is_restarting);
+        crate::system::daemon::run_headless(is_restarting, is_startup_login);
         return Ok(());
     }
     let start_hidden = false;
@@ -49,7 +50,7 @@ fn main() -> eframe::Result<()> {
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Rusto G102")
         .with_inner_size([initial_cfg.window_width, initial_cfg.window_height])
-        .with_decorations(!initial_cfg.custom_title_bar)
+        .with_decorations(false)
         .with_visible(!start_hidden)
         .with_active(!start_hidden)
         .with_min_inner_size([860.0, 580.0])

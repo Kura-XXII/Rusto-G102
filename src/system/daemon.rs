@@ -1,5 +1,5 @@
 use crate::config::AppConfig;
-use crate::hidpp::worker::{HardwareWorkerHandle, WorkerPrefs};
+use crate::hidpp::worker::{HardwareEvent, HardwareWorkerHandle, WorkerPrefs};
 use crate::system::logger::log_info;
 use crate::system::tray::TrayAction;
 use crossbeam_channel::{Receiver, Sender};
@@ -34,9 +34,9 @@ fn spawn_or_exec(args: &[&str]) {
 }
 
 /// Runs Rusto G102 in ultra-light headless daemon mode (~6 MB RAM, zero GPU/UI).
-pub fn run_headless(wait_for_handoff: bool) {
+pub fn run_headless(wait_for_handoff: bool, notify_on_startup: bool) {
     let deadline = Instant::now() + if wait_for_handoff {
-        Duration::from_secs(4)
+        Duration::from_secs(8)
     } else {
         Duration::ZERO
     };
@@ -47,11 +47,12 @@ pub fn run_headless(wait_for_handoff: bool) {
                 let _ = l.set_nonblocking(true);
                 break l;
             }
-            Err(_) => {
+            Err(e) => {
                 if wait_for_handoff && Instant::now() < deadline {
-                    thread::sleep(Duration::from_millis(120));
+                    thread::sleep(Duration::from_millis(20));
                     continue;
                 }
+                log_info(&format!("Daemon failed to bind {INSTANCE_ADDR}: {e}"));
                 return;
             }
         }
@@ -59,20 +60,27 @@ pub fn run_headless(wait_for_handoff: bool) {
 
     log_info("=== Starting Rusto G102 Headless Daemon (~6 MB mode, no GPU/UI) ===");
 
-    let cfg = AppConfig::load();
+    let mut cfg = AppConfig::load();
     let prefs = WorkerPrefs {
         dpi_speeds: cfg.dpi_speeds.clone(),
         active_dpi: cfg.active_dpi,
         polling_rate_hz: cfg.polling_rate_hz,
         notifications_enabled: cfg.notifications_enabled,
+        ghub_auto_close: cfg.ghub_auto_close,
         rgb: cfg.rgb.clone(),
     };
-    let worker = HardwareWorkerHandle::spawn(prefs, true);
+    let worker = HardwareWorkerHandle::spawn(prefs, true, notify_on_startup);
+
+    #[cfg(windows)]
+    crate::system::tray::apply_windows_menu_theme(cfg.theme);
 
     let (tray_tx, tray_rx): (Sender<TrayAction>, Receiver<TrayAction>) =
         crossbeam_channel::unbounded();
     let stop_tray = Arc::new(AtomicBool::new(false));
     let _tray_guard = start_headless_tray(tray_tx, Arc::clone(&stop_tray));
+    if _tray_guard.is_none() {
+        log_info("Warning: headless system tray could not be created.");
+    }
 
     let mut exit_action: Option<Option<&'static str>> = None;
 
@@ -114,7 +122,17 @@ pub fn run_headless(wait_for_handoff: bool) {
             }
         }
 
-        while worker.rx.try_recv().is_ok() {}
+        // Windows: the tray icon lives on this thread and needs its messages dispatched.
+        #[cfg(windows)]
+        pump_windows_messages();
+
+        // Persist DPI changes made with the mouse button while the window is closed.
+        while let Ok(event) = worker.rx.try_recv() {
+            if let HardwareEvent::DpiApplied { dpi } = event {
+                cfg.active_dpi = dpi;
+                let _ = cfg.save();
+            }
+        }
         thread::sleep(Duration::from_millis(80));
     }
 
@@ -124,13 +142,28 @@ pub fn run_headless(wait_for_handoff: bool) {
     match exit_action {
         Some(Some(page)) => {
             log_info(&format!("Daemon handing off to UI window (page={page})"));
-            worker.release_and_shutdown();
+            worker.handoff_shutdown();
+            drop(_tray_guard);
             let page_arg = format!("--page={page}");
             spawn_or_exec(&["--ui", "--restarting", &page_arg]);
         }
         _ => {
             log_info("Daemon exiting completely.");
             worker.release_and_shutdown();
+        }
+    }
+}
+
+#[cfg(windows)]
+fn pump_windows_messages() {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
+    };
+    unsafe {
+        let mut msg: MSG = std::mem::zeroed();
+        while PeekMessageW(&mut msg, std::ptr::null_mut(), 0, 0, PM_REMOVE) != 0 {
+            TranslateMessage(&msg);
+            DispatchMessageW(&msg);
         }
     }
 }
@@ -247,7 +280,7 @@ fn start_headless_tray(
                     let _ = tx.send(a);
                 }
             }
-            if let Ok(event) = TrayIconEvent::receiver().try_recv() {
+            while let Ok(event) = TrayIconEvent::receiver().try_recv() {
                 if let TrayIconEvent::Click {
                     button: MouseButton::Left,
                     button_state: MouseButtonState::Up,

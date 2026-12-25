@@ -30,6 +30,7 @@ pub struct WorkerPrefs {
     pub active_dpi: u16,
     pub polling_rate_hz: u16,
     pub notifications_enabled: bool,
+    pub ghub_auto_close: bool,
     pub rgb: RgbConfig,
 }
 
@@ -85,7 +86,7 @@ pub struct HardwareWorkerHandle {
 }
 
 impl HardwareWorkerHandle {
-    pub fn spawn(initial_prefs: WorkerPrefs, start_hidden: bool) -> Self {
+    pub fn spawn(initial_prefs: WorkerPrefs, start_hidden: bool, notify_on_startup: bool) -> Self {
         let (cmd_tx, cmd_rx) = crossbeam_channel::unbounded();
         let (evt_tx, evt_rx) = crossbeam_channel::unbounded();
         let window_hidden = Arc::new(AtomicBool::new(start_hidden));
@@ -93,7 +94,7 @@ impl HardwareWorkerHandle {
 
         let join = thread::Builder::new()
             .name("g102-hidpp-worker".into())
-            .spawn(move || worker_loop(cmd_rx, evt_tx, initial_prefs, hidden_clone, start_hidden))
+            .spawn(move || worker_loop(cmd_rx, evt_tx, initial_prefs, hidden_clone, notify_on_startup))
             .expect("failed to spawn G102 HID++ worker thread");
 
         Self {
@@ -107,6 +108,14 @@ impl HardwareWorkerHandle {
     /// Releases RGB/Host Mode back to mouse onboard defaults without erasing saved user settings.
     pub fn release_and_shutdown(mut self) {
         let _ = self.tx.send(HardwareCommand::ReleaseAndShutdown);
+        if let Some(j) = self.join.take() {
+            let _ = j.join();
+        }
+    }
+
+    /// Cleanly stops the worker for UI<->Daemon handoff WITHOUT resetting RGB/Host Mode to onboard defaults.
+    pub fn handoff_shutdown(mut self) {
+        let _ = self.tx.send(HardwareCommand::Shutdown);
         if let Some(j) = self.join.take() {
             let _ = j.join();
         }
@@ -228,8 +237,14 @@ fn apply_rgb_for_conn(conn: &mut ActiveConnection, cfg: &RgbConfig) -> Result<St
     }
 }
 
-fn run_ghub_check(notifications_enabled: bool, evt_tx: &Sender<HardwareEvent>) {
+fn run_ghub_check(
+    close: bool,
+    notifications_enabled: bool,
+    warned: &mut bool,
+    evt_tx: &Sender<HardwareEvent>,
+) {
     if !is_ghub_running() {
+        *warned = false;
         let _ = evt_tx.send(HardwareEvent::GhubStatus {
             running: false,
             note: None,
@@ -237,8 +252,17 @@ fn run_ghub_check(notifications_enabled: bool, evt_tx: &Sender<HardwareEvent>) {
         return;
     }
 
+    if !close {
+        let _ = evt_tx.send(HardwareEvent::GhubStatus {
+            running: true,
+            note: None,
+        });
+        return;
+    }
+
     match close_ghub_gracefully() {
         GhubCloseOutcome::GracefullyClosed => {
+            *warned = false;
             let msg = "Logitech G HUB was closed to prevent configuration conflicts.".to_string();
             log_info(&msg);
             if notifications_enabled {
@@ -250,9 +274,14 @@ fn run_ghub_check(notifications_enabled: bool, evt_tx: &Sender<HardwareEvent>) {
             });
         }
         GhubCloseOutcome::CouldNotClose(reason) => {
-            log_warn(&reason);
-            if notifications_enabled {
-                show_notification("G HUB Conflict Warning", &reason);
+            // Warn once, not on every periodic check.
+            let first = !*warned;
+            *warned = true;
+            if first {
+                log_warn(&reason);
+                if notifications_enabled {
+                    show_notification("G HUB Conflict Warning", &reason);
+                }
             }
             let _ = evt_tx.send(HardwareEvent::GhubStatus {
                 running: true,
@@ -286,6 +315,8 @@ fn worker_loop(
     };
 
     let mut active: Option<ActiveConnection> = None;
+    let mut ghub_warned = false;
+    let mut last_ping = Instant::now();
     let mut last_incompat: Option<(u16, u16)> = None;
     let mut last_scan = Instant::now() - Duration::from_secs(10);
     let mut last_ghub_check = Instant::now() - Duration::from_secs(30);
@@ -304,7 +335,7 @@ fn worker_loop(
     loop {
         if last_ghub_check.elapsed() >= ghub_interval {
             last_ghub_check = Instant::now();
-            run_ghub_check(prefs.notifications_enabled, &evt_tx);
+            run_ghub_check(prefs.ghub_auto_close, prefs.notifications_enabled, &mut ghub_warned, &evt_tx);
         }
 
         while let Ok(cmd) = cmd_rx.try_recv() {
@@ -331,7 +362,9 @@ fn worker_loop(
                 }
                 HardwareCommand::CheckGhubNow => {
                     last_ghub_check = Instant::now();
-                    run_ghub_check(prefs.notifications_enabled, &evt_tx);
+                    // Manual button: always try to close, and always report.
+                    ghub_warned = false;
+                    run_ghub_check(true, prefs.notifications_enabled, &mut ghub_warned, &evt_tx);
                 }
                 HardwareCommand::SetDpi { dpi, from_button } => {
                     pending_dpi = Some((dpi, from_button));
@@ -379,6 +412,21 @@ fn worker_loop(
                                 prefs.active_dpi = safe_dpi;
                                 let _ = evt_tx.send(HardwareEvent::DpiApplied { dpi: safe_dpi });
                             }
+                        }
+                        ensure_host_mode(conn, true);
+                        if let Some(&rate_idx) =
+                            conn.caps.feature_indices.get(&FEAT_ADJUSTABLE_REPORT_RATE)
+                        {
+                            let hz = prefs.polling_rate_hz;
+                            if set_polling_rate(&conn.device, conn.caps.device_index, rate_idx, hz)
+                                .is_ok()
+                            {
+                                conn.caps.current_polling_rate = Some(hz);
+                                let _ = evt_tx.send(HardwareEvent::PollingRateApplied(hz));
+                            }
+                        }
+                        if conn.caps.has_rgb_control {
+                            pending_rgb = Some(prefs.rgb.clone());
                         }
                         if let Some(spy) = conn.spy_idx {
                             let _ = set_button_spy(&conn.device, conn.caps.device_index, spy, true);
@@ -478,6 +526,17 @@ fn worker_loop(
                 }
             } else {
                 thread::sleep(Duration::from_millis(50));
+                // No button spy: ping the mouse to detect unplugging.
+                if last_ping.elapsed() >= scan_interval {
+                    last_ping = Instant::now();
+                    if get_feature_index(&conn.device, conn.caps.device_index, FEAT_FEATURE_SET)
+                        .is_err()
+                    {
+                        log_info("G102 disconnected");
+                        active = None;
+                        let _ = evt_tx.send(HardwareEvent::Disconnected);
+                    }
+                }
             }
         } else {
             thread::sleep(Duration::from_millis(120));

@@ -78,23 +78,14 @@ pub fn render(
             ui.set_width((ui.available_width() - 250.0).max(360.0));
 
             ui.add_enabled_ui(g102_connected, |ui| {
-                // 1. RGB LIGHTING (first!)
                 // 1. RGB LIGHTING
                 card(ui, p, |ui| {
-                    ui.horizontal(|ui| {
-                        ui.label(
-                            RichText::new("RGB Lighting")
-                                .size(16.0)
-                                .strong()
-                                .color(p.text_primary),
-                        );
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if toggle_switch(ui, p, &mut cfg.rgb.enabled).changed() {
-                                act.apply_rgb = true;
-                                act.config_changed = true;
-                            }
-                        });
-                    });
+                    ui.label(
+                        RichText::new("RGB Lighting")
+                            .size(16.0)
+                            .strong()
+                            .color(p.text_primary),
+                    );
 
                     let effects = caps
                         .map(|c| c.supported_rgb_effects.clone())
@@ -115,6 +106,7 @@ pub fn render(
                             let sel = cfg.rgb.effect == ef;
                             if fluent_chip(ui, p, ef.label(), sel).clicked() && !sel {
                                 cfg.rgb.effect = ef;
+                                cfg.rgb.enabled = ef != RgbEffectKind::Off;
                                 act.apply_rgb = true;
                                 act.config_changed = true;
                             }
@@ -127,10 +119,10 @@ pub fn render(
                     RgbEffectKind::Static | RgbEffectKind::Breathing
                 );
 
-                // Custom Color Code (own Settings-style card)
-                ui.add_space(8.0);
-                card(ui, p, |ui| {
-                    ui.add_enabled_ui(cfg.rgb.enabled && supports_color, |ui| {
+                if cfg.rgb.enabled && supports_color {
+                    // Custom Color Code (own Settings-style card)
+                    ui.add_space(8.0);
+                    card(ui, p, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(
                                 RichText::new("Custom Color")
@@ -165,12 +157,10 @@ pub fn render(
                             );
                         });
                     });
-                });
 
-                // R / G / B (own Settings-style card)
-                ui.add_space(8.0);
-                card(ui, p, |ui| {
-                    ui.add_enabled_ui(cfg.rgb.enabled && supports_color, |ui| {
+                    // R / G / B (own Settings-style card)
+                    ui.add_space(8.0);
+                    card(ui, p, |ui| {
                         ui.horizontal(|ui| {
                             ui.label(
                                 RichText::new("RGB")
@@ -214,18 +204,52 @@ pub fn render(
                             );
                         });
                     });
-                });
+                }
 
-                // Brightness & Speed (own Settings-style card)
-                ui.add_space(8.0);
-                card(ui, p, |ui| {
-                    ui.add_enabled_ui(
-                        cfg.rgb.enabled && cfg.rgb.effect != RgbEffectKind::Off,
-                        |ui| {
+                if cfg.rgb.enabled && cfg.rgb.effect != RgbEffectKind::Off {
+                    // Brightness & Speed (own Settings-style card)
+                    ui.add_space(8.0);
+                    card(ui, p, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.label(
+                                RichText::new("Brightness")
+                                    .size(14.0)
+                                    .strong()
+                                    .color(p.text_primary),
+                            );
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    ui.label(
+                                        RichText::new(format!("{}%", cfg.rgb.brightness))
+                                            .size(12.5)
+                                            .color(p.text_secondary),
+                                    );
+                                },
+                            );
+                        });
+                        ui.add_space(4.0);
+                        if ui
+                            .add(egui::Slider::new(&mut cfg.rgb.brightness, 1..=100).suffix("%"))
+                            .changed()
+                        {
+                            act.apply_rgb = true;
+                            act.config_changed = true;
+                        }
+
+                        let supports_speed = matches!(
+                            cfg.rgb.effect,
+                            RgbEffectKind::Breathing
+                                | RgbEffectKind::ColorCycle
+                                | RgbEffectKind::Spectrum
+                                | RgbEffectKind::ColorWave
+                        );
+                        if supports_speed {
+                            ui.add_space(8.0);
                             ui.horizontal(|ui| {
                                 ui.label(
-                                    RichText::new("Brightness")
-                                        .size(14.0)
+                                    RichText::new("Effect Speed")
+                                        .size(13.0)
                                         .strong()
                                         .color(p.text_primary),
                                 );
@@ -233,8 +257,8 @@ pub fn render(
                                     egui::Layout::right_to_left(egui::Align::Center),
                                     |ui| {
                                         ui.label(
-                                            RichText::new(format!("{}%", cfg.rgb.brightness))
-                                                .size(12.5)
+                                            RichText::new(format!("{} ms", cfg.rgb.period_ms))
+                                                .size(12.0)
                                                 .color(p.text_secondary),
                                         );
                                     },
@@ -242,55 +266,18 @@ pub fn render(
                             });
                             ui.add_space(4.0);
                             if ui
-                                .add(egui::Slider::new(&mut cfg.rgb.brightness, 1..=100).suffix("%"))
+                                .add(
+                                    egui::Slider::new(&mut cfg.rgb.period_ms, 1000..=8000)
+                                        .suffix(" ms"),
+                                )
                                 .changed()
                             {
                                 act.apply_rgb = true;
                                 act.config_changed = true;
                             }
-
-                            let supports_speed = matches!(
-                                cfg.rgb.effect,
-                                RgbEffectKind::Breathing
-                                    | RgbEffectKind::ColorCycle
-                                    | RgbEffectKind::Spectrum
-                                    | RgbEffectKind::ColorWave
-                            );
-                            if supports_speed {
-                                ui.add_space(8.0);
-                                ui.horizontal(|ui| {
-                                    ui.label(
-                                        RichText::new("Effect Speed")
-                                            .size(13.0)
-                                            .strong()
-                                            .color(p.text_primary),
-                                    );
-                                    ui.with_layout(
-                                        egui::Layout::right_to_left(egui::Align::Center),
-                                        |ui| {
-                                            ui.label(
-                                                RichText::new(format!("{} ms", cfg.rgb.period_ms))
-                                                    .size(12.0)
-                                                    .color(p.text_secondary),
-                                            );
-                                        },
-                                    );
-                                });
-                                ui.add_space(4.0);
-                                if ui
-                                    .add(
-                                        egui::Slider::new(&mut cfg.rgb.period_ms, 1000..=8000)
-                                            .suffix(" ms"),
-                                    )
-                                    .changed()
-                                {
-                                    act.apply_rgb = true;
-                                    act.config_changed = true;
-                                }
-                            }
-                        },
-                    );
-                });
+                        }
+                    });
+                }
 
                 ui.add_space(12.0);
 
@@ -325,12 +312,9 @@ pub fn render(
                         ui.spacing_mut().item_spacing.x = 24.0;
                         for (idx, &dpi_val) in cfg.dpi_speeds.iter().enumerate() {
                             let is_active = dpi_val == active_dpi;
-                            let is_default = idx == cfg.default_dpi_index;
                             let is_selected = idx == *selected_speed_idx;
 
                             let color = if is_active {
-                                p.text_primary
-                            } else if is_default {
                                 p.text_primary
                             } else {
                                 p.text_secondary
@@ -386,28 +370,9 @@ pub fn render(
                                 && fluent_chip(ui, p, "Remove", false).clicked()
                             {
                                 cfg.dpi_speeds.remove(idx);
-                                if cfg.default_dpi_index >= cfg.dpi_speeds.len() {
-                                    cfg.default_dpi_index = 0;
-                                }
                                 if *selected_speed_idx >= cfg.dpi_speeds.len() {
                                     *selected_speed_idx = cfg.dpi_speeds.len() - 1;
                                 }
-                                act.config_changed = true;
-                            }
-                            ui.add_space(6.0);
-                            if fluent_chip(
-                                ui,
-                                p,
-                                if cfg.default_dpi_index == idx {
-                                    "Default"
-                                } else {
-                                    "Make Default"
-                                },
-                                cfg.default_dpi_index == idx,
-                            )
-                            .clicked()
-                            {
-                                cfg.default_dpi_index = idx;
                                 act.config_changed = true;
                             }
                         });

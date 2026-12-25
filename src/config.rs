@@ -75,7 +75,7 @@ impl Default for RgbConfig {
             g: 184,
             b: 255,
             brightness: 100,
-            effect: RgbEffectKind::ColorCycle,
+            effect: RgbEffectKind::ColorWave,
             period_ms: 4000,
         }
     }
@@ -88,7 +88,7 @@ impl RgbConfig {
 
     pub fn set_hex(&mut self, input: &str) -> bool {
         let cleaned = input.trim().trim_start_matches('#');
-        if cleaned.len() != 6 {
+        if cleaned.len() != 6 || !cleaned.bytes().all(|b| b.is_ascii_hexdigit()) {
             return false;
         }
         let Ok(r) = u8::from_str_radix(&cleaned[0..2], 16) else {
@@ -143,7 +143,7 @@ fn default_window_height() -> f32 {
 }
 
 fn default_custom_title_bar() -> bool {
-    false
+    true
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,7 +169,6 @@ pub struct AppConfig {
     pub get_prerelease_updates: bool,
     pub rgb: RgbConfig,
     pub dpi_speeds: Vec<u16>,
-    pub default_dpi_index: usize,
     pub active_dpi: u16,
     #[serde(default = "default_polling_rate")]
     pub polling_rate_hz: u16,
@@ -183,7 +182,7 @@ impl Default for AppConfig {
             ui_scale: 1.0,
             window_width: 1080.0,
             window_height: 720.0,
-            custom_title_bar: false,
+            custom_title_bar: true,
             custom_shell_enabled: false,
             shell_color: ShellColor::Black,
             start_with_windows: false,
@@ -192,7 +191,6 @@ impl Default for AppConfig {
             get_prerelease_updates: false,
             rgb: RgbConfig::default(),
             dpi_speeds: vec![400, 800, 1600, 3200],
-            default_dpi_index: 0,
             active_dpi: 800,
             polling_rate_hz: 1000,
             dpi_button_mode: DpiButtonMode::CycleSpeeds,
@@ -226,9 +224,6 @@ impl AppConfig {
                 if cfg.dpi_speeds.is_empty() {
                     cfg.dpi_speeds = vec![400, 800, 1600, 3200];
                 }
-                if cfg.default_dpi_index >= cfg.dpi_speeds.len() {
-                    cfg.default_dpi_index = 0;
-                }
                 if !matches!(cfg.polling_rate_hz, 125 | 250 | 500 | 1000) {
                     cfg.polling_rate_hz = 1000;
                 }
@@ -248,12 +243,19 @@ impl AppConfig {
                 if cfg.window_height < 580.0 || !cfg.window_height.is_finite() {
                     cfg.window_height = 720.0;
                 }
+                cfg.custom_title_bar = true;
+                if !cfg.rgb.enabled {
+                    cfg.rgb.effect = RgbEffectKind::Off;
+                }
+                cfg.rgb.enabled = cfg.rgb.effect != RgbEffectKind::Off;
                 cfg.rgb.brightness = cfg.rgb.brightness.clamp(1, 100);
                 cfg.rgb.period_ms = cfg.rgb.period_ms.clamp(1000, 8000);
                 cfg
             }
             Err(err) => {
                 tracing::warn!("Failed to parse config at {}: {err}", path.display());
+                // Keep a copy so the next save does not destroy the user's settings.
+                let _ = fs::copy(&path, path.with_extension("json.bak"));
                 Self::default()
             }
         }
@@ -269,7 +271,10 @@ impl AppConfig {
         }
         let json = serde_json::to_string_pretty(self)
             .map_err(|e| format!("Failed to serialize config: {e}"))?;
-        fs::write(&path, json).map_err(|e| format!("Failed to write config: {e}"))?;
+        // Write then rename, so a crash never leaves a half-written config.
+        let tmp = path.with_extension("json.tmp");
+        fs::write(&tmp, json).map_err(|e| format!("Failed to write config: {e}"))?;
+        fs::rename(&tmp, &path).map_err(|e| format!("Failed to replace config: {e}"))?;
         Ok(())
     }
 
@@ -279,7 +284,6 @@ impl AppConfig {
         let def = Self::default();
         self.rgb = def.rgb;
         self.dpi_speeds = def.dpi_speeds;
-        self.default_dpi_index = def.default_dpi_index;
         self.active_dpi = def.active_dpi;
         self.polling_rate_hz = def.polling_rate_hz;
         self.dpi_button_mode = def.dpi_button_mode;
